@@ -2,7 +2,6 @@ import {
   FIDUCIAL_ID,
   FIDUCIAL_SIZE_MM,
   FIDUCIAL_VIEWBOX,
-  PAPER_SIZES,
   REGISTRATION_INSET_MM,
   REGISTRATION_SIZE_MM,
   SHEET_MARGIN_SIDE_MM,
@@ -10,9 +9,10 @@ import {
   fiducialCells,
   rulerLengthMm,
   rulerTicks,
+  sheetCopy,
   type PaperId
 } from '../sheet'
-import { formatLength, type UnitSystem } from '../units'
+import type { UnitSystem } from '../units'
 
 const CELLS = fiducialCells(FIDUCIAL_ID)
 
@@ -32,6 +32,7 @@ const CORNERS = [
  *
  * `correction` counter-scales the true-size lengths so a printer that prints short still lands at
  * 1:1 on the next print (see `client/sheet.ts`); the block is centred, so it grows symmetrically.
+ * The words come from `sheetCopy`, the same source the PDF uses, so the two can never disagree.
  *
  * The physical page box comes from the swapped `print-*.css`, which owns `@page`.
  */
@@ -44,10 +45,8 @@ export function CalibrationSheet({
   readonly unit: UnitSystem
   readonly correction?: number
 }) {
-  const size = PAPER_SIZES[paper]
+  const copy = sheetCopy(paper, unit, correction)
   const ticks = rulerTicks(unit, correction)
-  // The ruler is labelled with its true size; the drawn strip is that length times the correction.
-  const rulerLabel = formatLength(rulerLengthMm(unit, 1), unit)
   const rulerWidthMm = rulerLengthMm(unit, correction)
   const fiducialMm = FIDUCIAL_SIZE_MM * correction
   const registrationMm = REGISTRATION_SIZE_MM * correction
@@ -80,18 +79,11 @@ export function CalibrationSheet({
         </svg>
       ))}
 
-      <h2 className="sheet-title">Calibration sheet</h2>
+      <h2 className="sheet-title">{copy.title}</h2>
 
-      {correction !== 1 && (
-        <p className="sheet-compensating">
-          Compensating for your printer: lengths drawn ×{correction.toFixed(3)}
-        </p>
-      )}
+      {copy.compensating !== null && <p className="sheet-compensating">{copy.compensating}</p>}
 
-      <p className="sheet-lead">
-        Print at <strong>100%</strong> — never “fit to page”. Then measure the ruler below with a
-        real ruler: it must read exactly {rulerLabel}.
-      </p>
+      <p className="sheet-lead">{copy.lead}</p>
 
       <div className="ruler" style={{ width: `${rulerWidthMm}mm` }}>
         {ticks.map((tick) => (
@@ -100,11 +92,8 @@ export function CalibrationSheet({
           </span>
         ))}
       </div>
-      <p className="sheet-caption">{rulerLabel} — verify with a physical ruler</p>
-      <p className="sheet-hint">
-        Not exactly {rulerLabel}? The printer is scaling the page. Set the paper size to{' '}
-        {size.name} and the scale to 100%.
-      </p>
+      <p className="sheet-caption">{copy.rulerCaption}</p>
+      <p className="sheet-hint">{copy.hint}</p>
 
       <div className="fiducial">
         <svg
@@ -127,10 +116,10 @@ export function CalibrationSheet({
             />
           ))}
         </svg>
-        <p className="sheet-caption">ArUco marker · {formatLength(FIDUCIAL_SIZE_MM, unit)}</p>
+        <p className="sheet-caption">{copy.fiducialCaption}</p>
       </div>
 
-      <p className="sheet-foot">patterncast · {size.name}</p>
+      <p className="sheet-foot">{copy.footer}</p>
     </div>
   )
 }

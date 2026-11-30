@@ -7,10 +7,11 @@ import {
   fiducialCells,
   rulerLengthMm,
   rulerTicks,
+  sheetCopy,
   type PaperId,
   type TickTier
 } from './sheet'
-import { formatLength, type UnitSystem } from './units'
+import type { UnitSystem } from './units'
 
 /**
  * A calibration sheet written as a PDF, at exact page size.
@@ -81,6 +82,7 @@ function ascii(text: string): string {
     .replace(/[\u201c\u201d]/g, '"')
     .replace(/[\u2013\u2014]/g, '-')
     .replace(/\u00b7/g, '-')
+    .replace(/\u00d7/g, 'x')
     .replace(/[^\x20-\x7e]/g, '?')
 }
 
@@ -119,8 +121,14 @@ function pen(out: string[], x: Axis, y: Axis) {
     out.push('ET')
   }
 
-  const textCentred = (centreMm: number, baselineMm: number, sizePt: number, value: string): void => {
-    text(centreMm - estimateWidthPt(value, sizePt) / PT_PER_MM / 2, baselineMm, sizePt, value)
+  const textCentred = (
+    centreMm: number,
+    baselineMm: number,
+    sizePt: number,
+    value: string,
+    bold = false
+  ): void => {
+    text(centreMm - estimateWidthPt(value, sizePt) / PT_PER_MM / 2, baselineMm, sizePt, value, bold)
   }
 
   return { line, rect, text, textCentred }
@@ -154,10 +162,10 @@ export function buildCalibrationPdf(
   const height = size.heightMm
 
   const rulerLength = rulerLengthMm(unit, correction)
-  const rulerLabel = formatLength(rulerLengthMm(unit, 1), unit)
   const fiducial = FIDUCIAL_SIZE_MM * correction
   const registration = REGISTRATION_SIZE_MM * correction
   const blockWidth = Math.max(rulerLength, TEXT_MEASURE_MM)
+  const copy = sheetCopy(paper, unit, correction)
 
   // Page furniture: absolute page coordinates, y down from the top edge.
   const furniture: string[] = []
@@ -190,23 +198,18 @@ export function buildCalibrationPdf(
   }
 
   let cursor = 0
-  C.textCentred(blockWidth / 2, cursor + 5, 16, 'Calibration sheet')
+  C.textCentred(blockWidth / 2, cursor + 5, 16, copy.title, true)
   cursor += 10
 
-  if (round(correction) !== 1) {
-    C.textCentred(
-      blockWidth / 2,
-      cursor + 4,
-      9,
-      `Compensating for your printer: lengths drawn x${correction.toFixed(3)}`
-    )
-    cursor += 7
+  if (copy.compensating !== null) {
+    for (const line of wrap(copy.compensating, blockWidth, 9)) {
+      C.textCentred(blockWidth / 2, cursor + 4, 9, line)
+      cursor += 4
+    }
+    cursor += 3
   }
 
-  const lead =
-    `Print at 100% - never "fit to page". Then measure the ruler below with a real ruler: ` +
-    `it must read exactly ${rulerLabel}.`
-  for (const line of wrap(lead, blockWidth, 11)) {
+  for (const line of wrap(copy.lead, blockWidth, 11)) {
     C.textCentred(blockWidth / 2, cursor + 4, 11, line)
     cursor += 5.5
   }
@@ -222,12 +225,9 @@ export function buildCalibrationPdf(
   }
   cursor = rulerBaseline + 6
 
-  C.textCentred(blockWidth / 2, cursor + 3, 8, `${rulerLabel} - verify with a physical ruler`)
+  C.textCentred(blockWidth / 2, cursor + 3, 8, copy.rulerCaption)
   cursor += 5
-  const hint =
-    `Not exactly ${rulerLabel}? The printer is scaling the page. ` +
-    `Set the paper size to ${size.name} and the scale to 100%.`
-  for (const line of wrap(hint, blockWidth, 8)) {
+  for (const line of wrap(copy.hint, blockWidth, 8)) {
     C.textCentred(blockWidth / 2, cursor + 3, 8, line)
     cursor += 3.6
   }
@@ -239,15 +239,10 @@ export function buildCalibrationPdf(
   for (const markerCell of fiducialCells()) {
     C.rect(fiducialLeft + markerCell.x * cell, cursor + markerCell.y * cell, cell, cell, 1)
   }
-  C.textCentred(
-    blockWidth / 2,
-    cursor + fiducial + 4,
-    8,
-    `ArUco marker - ${formatLength(FIDUCIAL_SIZE_MM, unit)}`
-  )
+  C.textCentred(blockWidth / 2, cursor + fiducial + 4, 8, copy.fiducialCaption)
   cursor += fiducial + 8
 
-  F.textCentred(width / 2, height - REGISTRATION_INSET_MM - 2, 8, `patterncast - ${size.name}`)
+  F.textCentred(width / 2, height - REGISTRATION_INSET_MM - 2, 8, copy.footer)
 
   // Centre the block on the page. Content spans local y in [-blockHeight, 0]; shift so its centre
   // lands at the page centre.

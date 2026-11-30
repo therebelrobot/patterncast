@@ -1,5 +1,5 @@
 import { arucoMarkerMatrix } from 'aruco-marker'
-import { DEFAULT_UNITS, INCH_MM, type UnitSystem } from './units'
+import { DEFAULT_UNITS, INCH_MM, formatLength, type UnitSystem } from './units'
 
 /**
  * The calibration sheet's geometry, as pure numbers in millimetres.
@@ -179,4 +179,48 @@ export function fiducialCells(id: number = FIDUCIAL_ID): FiducialCell[] {
     }
   }
   return cells
+}
+
+/** Every word that appears on the calibration sheet. */
+export interface SheetCopy {
+  readonly title: string
+  /** The note shown only while the sheet is compensating for a printer, else null. */
+  readonly compensating: string | null
+  readonly lead: string
+  readonly rulerCaption: string
+  readonly hint: string
+  readonly fiducialCaption: string
+  readonly footer: string
+}
+
+/**
+ * Every word on the calibration sheet, in one place.
+ *
+ * The printed page and the on-screen page must say the same thing — including when the sheet is
+ * counter-scaled for a printer — so both read their copy from here rather than each keeping their
+ * own strings. The instructions change with `correction`: on an already-compensated sheet, "set
+ * the scale to 100%" is the wrong advice, because that is what produced the measurement.
+ */
+export function sheetCopy(paper: PaperId, unit: UnitSystem, correction = 1): SheetCopy {
+  const size = PAPER_SIZES[paper]
+  const rulerLabel = formatLength(rulerLengthMm(unit, 1), unit)
+  return {
+    title: 'Calibration sheet',
+    compensating:
+      correction === 1
+        ? null
+        : `Compensating for your printer: lengths drawn ×${correction.toFixed(3)} to print true size`,
+    lead:
+      `Print at 100% — never “fit to page”. Then measure the ruler below with a real ruler: ` +
+      `it must read exactly ${rulerLabel}.`,
+    rulerCaption: `${rulerLabel} — verify with a physical ruler`,
+    hint:
+      correction === 1
+        ? `Not exactly ${rulerLabel}? Your printer is scaling the page. In the app, type what the ` +
+          `ruler reads and tap Compensate — the next sheet is drawn to print true size.`
+        : `Still not exactly ${rulerLabel}? Some scaling remains: re-measure this sheet, type the ` +
+          `number in the app, and tap Compensate again.`,
+    fiducialCaption: `ArUco marker · ${formatLength(FIDUCIAL_SIZE_MM, unit)}`,
+    footer: `patterncast · ${size.name}`
+  }
 }
