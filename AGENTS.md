@@ -27,6 +27,14 @@ Worker's environment.
 **Mobile-first.** The camera is a phone camera. Design for the phone at the cloth first, with
 touch targets and a live view; the desktop is a distant second.
 
+**Units and paper: imperial and Letter by default.** Sewing still works in inches, and the ruler
+on the wall is usually an imperial one — which is the ruler the calibration sheet has to be
+checked against. The printer is usually loaded with Letter for the same reason, and a sheet laid
+out for one paper and printed on the other is scaled by the driver, which silently makes every
+measurement on it wrong. Metric and A4 are offered everywhere, never as the default.
+`client/units.ts` and `client/sheet.ts` hold the defaults; `test/units.test.ts` and
+`test/sheet.test.ts` fail if they change.
+
 ## The rules that matter here
 
 - **No accounts, and nothing stored.** The client is static and the signalling Worker is

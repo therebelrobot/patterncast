@@ -1,0 +1,14 @@
+/*
+ * The printer's page for A4. Loaded only while A4 is selected, because @page cannot be set by a
+ * class. These values must match PAPER_SIZES.a4 in client/sheet.ts — asserted in
+ * test/sheet.test.ts.
+ */
+@page {
+  size: A4;
+  margin: 0;
+}
+
+:root {
+  --page-width: 210mm;
+  --page-height: 297mm;
+}
