@@ -14,6 +14,8 @@
     "preview": "vite preview",
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.worker.json",
     "test": "node --import tsx --test test/*.test.ts",
+    "tunnel": "node scripts/dev-tunnel.mjs --tunnel-only",
+    "dev:tunnel": "node scripts/dev-tunnel.mjs",
     "worker:dev": "wrangler dev --config worker/wrangler.toml",
     "worker:deploy": "wrangler deploy --config worker/wrangler.toml"
   },
