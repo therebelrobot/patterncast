@@ -10,7 +10,9 @@
   },
   "scripts": {
     "dev": "vite",
+    "predev": "node scripts/copy-pdfjs-assets.mjs",
     "build": "vite build",
+    "prebuild": "node scripts/copy-pdfjs-assets.mjs",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.worker.json",
     "test": "node --import tsx --test test/*.test.ts",
@@ -18,6 +20,7 @@
     "worker:deploy": "wrangler deploy --config worker/wrangler.toml"
   },
   "dependencies": {
+    "pdfjs-dist": "^6.5.438",
     "react": "19.3.1",
     "react-dom": "19.3.1"
   },

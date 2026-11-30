@@ -1,0 +1,327 @@
+/**
+ * Line-only extraction.
+ *
+ * pdf.js hands a page over as an operator list: a flat `fnArray` of OPS codes and an
+ * `argsArray` of their arguments. Modern pdf.js packs every drawn path into a single
+ * `constructPath` op whose second argument is a flat `DrawOPS` buffer. We walk that list,
+ * keep a transformation matrix in step with save / restore / transform (and form XObjects),
+ * and turn each *painted* path into device-space commands to stroke.
+ *
+ * The result is stroke-only: filled shapes are outlined rather than filled, so the cloth
+ * reads through. Text is deliberately not drawn — a pattern's labels are not lines, and
+ * leaving them out is the honest reading of "line only".
+ *
+ * Everything here is pure: no canvas, no DOM. The renderer lives in `renderOutline.ts`.
+ */
+
+/** A 2D affine matrix, in canvas `[a, b, c, d, e, f]` order. */
+export type Matrix = readonly [number, number, number, number, number, number]
+
+export const IDENTITY: Matrix = [1, 0, 0, 1, 0, 0]
+
+/** `m` applied after `n`. */
+export function multiply(m: Matrix, n: Matrix): Matrix {
+  return [
+    m[0] * n[0] + m[2] * n[1],
+    m[1] * n[0] + m[3] * n[1],
+    m[0] * n[2] + m[2] * n[3],
+    m[1] * n[2] + m[3] * n[3],
+    m[0] * n[4] + m[2] * n[5] + m[4],
+    m[1] * n[4] + m[3] * n[5] + m[5]
+  ]
+}
+
+export function applyMatrix(m: Matrix, x: number, y: number): readonly [number, number] {
+  return [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]]
+}
+
+/** The drawing-path codes pdf.js packs into a `constructPath` buffer. */
+export const DRAW_OP = {
+  moveTo: 0,
+  lineTo: 1,
+  curveTo: 2,
+  quadraticCurveTo: 3,
+  closePath: 4
+} as const
+
+/**
+ * The pdf.js OPS codes this module needs, pinned to pdfjs-dist 6.5.438. `test/outline.test.ts`
+ * asserts them against the library, so a version bump that renumbers an op fails loudly
+ * rather than drawing nonsense.
+ */
+export const PDF_OPS = {
+  save: 10,
+  restore: 11,
+  transform: 12,
+  stroke: 20,
+  closeStroke: 21,
+  fill: 22,
+  eoFill: 23,
+  fillStroke: 24,
+  eoFillStroke: 25,
+  closeFillStroke: 26,
+  closeEOFillStroke: 27,
+  endPath: 28,
+  clip: 29,
+  eoClip: 30,
+  paintFormXObjectBegin: 74,
+  paintFormXObjectEnd: 75,
+  constructPath: 91,
+  rawFillPath: 94
+} as const
+
+/** A path command in device space, ready to hand to a `Path2D`. */
+export type PathCommand =
+  | { readonly op: 'M'; readonly x: number; readonly y: number }
+  | { readonly op: 'L'; readonly x: number; readonly y: number }
+  | { readonly op: 'C'; readonly x1: number; readonly y1: number; readonly x2: number; readonly y2: number; readonly x: number; readonly y: number }
+  | { readonly op: 'Q'; readonly x1: number; readonly y1: number; readonly x: number; readonly y: number }
+  | { readonly op: 'Z' }
+
+export type PaintKind = 'stroke' | 'fill'
+
+export interface ExtractedPath {
+  /** Which PDF operator painted it. Fills are outlined, but the distinction is kept. */
+  readonly paint: PaintKind
+  readonly commands: readonly PathCommand[]
+}
+
+export interface Bounds {
+  readonly minX: number
+  readonly minY: number
+  readonly maxX: number
+  readonly maxY: number
+}
+
+export interface ExtractOptions {
+  /** Outline filled shapes as well as stroked ones. Default true. */
+  readonly strokeFills?: boolean
+  /** Page size in device pixels, used to drop a full-page background rectangle. */
+  readonly pageWidthPx?: number
+  readonly pageHeightPx?: number
+}
+
+function asMatrix(value: unknown): Matrix | null {
+  if (value === null || typeof value !== 'object') return null
+  const v = value as ArrayLike<unknown>
+  if (typeof v.length !== 'number' || v.length < 6) return null
+  const a = v[0]
+  const b = v[1]
+  const c = v[2]
+  const d = v[3]
+  const e = v[4]
+  const f = v[5]
+  if (
+    typeof a !== 'number' ||
+    typeof b !== 'number' ||
+    typeof c !== 'number' ||
+    typeof d !== 'number' ||
+    typeof e !== 'number' ||
+    typeof f !== 'number'
+  ) {
+    return null
+  }
+  return [a, b, c, d, e, f]
+}
+
+function paintKind(op: number): PaintKind | null {
+  switch (op) {
+    case PDF_OPS.stroke:
+    case PDF_OPS.closeStroke:
+      return 'stroke'
+    case PDF_OPS.fill:
+    case PDF_OPS.eoFill:
+    case PDF_OPS.fillStroke:
+    case PDF_OPS.eoFillStroke:
+    case PDF_OPS.closeFillStroke:
+    case PDF_OPS.closeEOFillStroke:
+    case PDF_OPS.rawFillPath:
+      return 'fill'
+    default:
+      return null
+  }
+}
+
+interface ConstructPathParts {
+  paintOp: number
+  buffer: ArrayLike<number> | null
+}
+
+/** `constructPath` args are `[paintOp, [buffer], minMax]`. */
+function constructPathParts(args: unknown): ConstructPathParts {
+  if (!Array.isArray(args)) return { paintOp: -1, buffer: null }
+  const paintOp = typeof args[0] === 'number' ? args[0] : -1
+  const wrap = args[1]
+  const candidate = Array.isArray(wrap) && wrap.length > 0 ? wrap[0] : null
+  const buffer =
+    candidate !== null && typeof candidate === 'object' && typeof (candidate as ArrayLike<number>).length === 'number'
+      ? (candidate as ArrayLike<number>)
+      : null
+  return { paintOp, buffer }
+}
+
+/**
+ * Turn one `constructPath` buffer into device-space commands. An unrecognised code stops the
+ * walk rather than guessing — a short path is better than a wrong one.
+ */
+export function commandsFromBuffer(buffer: ArrayLike<number>, matrix: Matrix): PathCommand[] {
+  const commands: PathCommand[] = []
+  const length = buffer.length
+  let i = 0
+  const next = (): number => {
+    const value = buffer[i]
+    i += 1
+    return typeof value === 'number' ? value : 0
+  }
+  const at = (x: number, y: number): readonly [number, number] => applyMatrix(matrix, x, y)
+
+  while (i < length) {
+    const code = next()
+    switch (code) {
+      case DRAW_OP.moveTo: {
+        const [x, y] = at(next(), next())
+        commands.push({ op: 'M', x, y })
+        break
+      }
+      case DRAW_OP.lineTo: {
+        const [x, y] = at(next(), next())
+        commands.push({ op: 'L', x, y })
+        break
+      }
+      case DRAW_OP.curveTo: {
+        const [x1, y1] = at(next(), next())
+        const [x2, y2] = at(next(), next())
+        const [x, y] = at(next(), next())
+        commands.push({ op: 'C', x1, y1, x2, y2, x, y })
+        break
+      }
+      case DRAW_OP.quadraticCurveTo: {
+        const [x1, y1] = at(next(), next())
+        const [x, y] = at(next(), next())
+        commands.push({ op: 'Q', x1, y1, x, y })
+        break
+      }
+      case DRAW_OP.closePath:
+        commands.push({ op: 'Z' })
+        break
+      default:
+        return commands
+    }
+  }
+  return commands
+}
+
+/** The axis-aligned bounds of a command list, or null if it draws nothing. */
+export function commandBounds(commands: readonly PathCommand[]): Bounds | null {
+  let minX = Infinity
+  let minY = Infinity
+  let maxX = -Infinity
+  let maxY = -Infinity
+  let any = false
+  const add = (x: number, y: number): void => {
+    any = true
+    if (x < minX) minX = x
+    if (y < minY) minY = y
+    if (x > maxX) maxX = x
+    if (y > maxY) maxY = y
+  }
+  for (const c of commands) {
+    switch (c.op) {
+      case 'M':
+      case 'L':
+        add(c.x, c.y)
+        break
+      case 'C':
+        add(c.x1, c.y1)
+        add(c.x2, c.y2)
+        add(c.x, c.y)
+        break
+      case 'Q':
+        add(c.x1, c.y1)
+        add(c.x, c.y)
+        break
+      case 'Z':
+        break
+    }
+  }
+  return any ? { minX, minY, maxX, maxY } : null
+}
+
+/** A simple closed shape that covers nearly the whole page is a background, not a line. */
+function isBackgroundRect(commands: readonly PathCommand[], pageArea: number): boolean {
+  if (commands.length > 6) return false
+  const b = commandBounds(commands)
+  if (!b) return false
+  return (b.maxX - b.minX) * (b.maxY - b.minY) >= pageArea * 0.9
+}
+
+/**
+ * Walk an operator list and return the paths to stroke, in device space.
+ *
+ * @param viewport the page viewport transform (user space → device pixels)
+ */
+export function extractOutline(
+  fnArray: ArrayLike<number>,
+  argsArray: ArrayLike<unknown>,
+  viewport: Matrix,
+  options: ExtractOptions = {}
+): ExtractedPath[] {
+  const strokeFills = options.strokeFills ?? true
+  const pageArea = (options.pageWidthPx ?? 0) * (options.pageHeightPx ?? 0)
+
+  const paths: ExtractedPath[] = []
+  const stack: Matrix[] = []
+  let ctm: Matrix = IDENTITY
+
+  for (let i = 0; i < fnArray.length; i += 1) {
+    const op = fnArray[i]
+    const args = argsArray[i]
+
+    switch (op) {
+      case PDF_OPS.save:
+        stack.push(ctm)
+        break
+
+      case PDF_OPS.restore:
+        ctm = stack.pop() ?? IDENTITY
+        break
+
+      case PDF_OPS.transform: {
+        const m = asMatrix(args)
+        if (m) ctm = multiply(ctm, m)
+        break
+      }
+
+      case PDF_OPS.paintFormXObjectBegin: {
+        stack.push(ctm)
+        const m = Array.isArray(args) ? asMatrix(args[0]) : null
+        if (m) ctm = multiply(ctm, m)
+        break
+      }
+
+      case PDF_OPS.paintFormXObjectEnd:
+        ctm = stack.pop() ?? IDENTITY
+        break
+
+      case PDF_OPS.constructPath: {
+        const { paintOp, buffer } = constructPathParts(args)
+        const kind = paintKind(paintOp)
+        if (!kind) break
+        if (kind === 'fill' && !strokeFills) break
+        if (!buffer || buffer.length === 0) break
+
+        const commands = commandsFromBuffer(buffer, multiply(viewport, ctm))
+        if (commands.length === 0) break
+        if (pageArea > 0 && isBackgroundRect(commands, pageArea)) break
+
+        paths.push({ paint: kind, commands })
+        break
+      }
+
+      default:
+        break
+    }
+  }
+
+  return paths
+}
