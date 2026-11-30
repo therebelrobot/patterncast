@@ -1,0 +1,162 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import {
+  DRAW_OP,
+  IDENTITY,
+  PDF_OPS,
+  applyMatrix,
+  commandsFromBuffer,
+  extractOutline,
+  multiply,
+  type Matrix
+} from '../client/outline'
+
+const construct = (paintOp: number, coords: readonly number[]): unknown[] => [
+  paintOp,
+  [new Float32Array(coords)],
+  null
+]
+
+test('multiply applies the right-hand matrix first', () => {
+  const scale: Matrix = [2, 0, 0, 2, 0, 0]
+  const move: Matrix = [1, 0, 0, 1, 10, 5]
+
+  // scale ∘ move: move first, then scale — so the translation is scaled too.
+  assert.deepEqual(multiply(scale, move), [2, 0, 0, 2, 20, 10])
+  // move ∘ scale: scale first, then move — the translation is added after.
+  assert.deepEqual(multiply(move, scale), [2, 0, 0, 2, 10, 5])
+
+  assert.deepEqual(applyMatrix(multiply(scale, move), 1, 1), [22, 12])
+  assert.deepEqual(applyMatrix(multiply(move, scale), 1, 1), [12, 7])
+  assert.deepEqual(multiply(IDENTITY, move), move)
+})
+
+test('commandsFromBuffer reads a line and applies the matrix', () => {
+  const buffer = new Float32Array([DRAW_OP.moveTo, 0, 0, DRAW_OP.lineTo, 10, 0, DRAW_OP.closePath])
+  const commands = commandsFromBuffer(buffer, [1, 0, 0, 1, 5, 5])
+  assert.deepEqual(commands, [
+    { op: 'M', x: 5, y: 5 },
+    { op: 'L', x: 15, y: 5 },
+    { op: 'Z' }
+  ])
+})
+
+test('commandsFromBuffer reads a cubic curve', () => {
+  const buffer = new Float32Array([DRAW_OP.moveTo, 0, 0, DRAW_OP.curveTo, 1, 2, 3, 4, 5, 6])
+  assert.deepEqual(commandsFromBuffer(buffer, IDENTITY), [
+    { op: 'M', x: 0, y: 0 },
+    { op: 'C', x1: 1, y1: 2, x2: 3, y2: 4, x: 5, y: 6 }
+  ])
+})
+
+test('an unrecognised draw code stops the walk rather than guessing', () => {
+  const buffer = new Float32Array([DRAW_OP.moveTo, 0, 0, 99, 1, 1])
+  assert.deepEqual(commandsFromBuffer(buffer, IDENTITY), [{ op: 'M', x: 0, y: 0 }])
+})
+
+test('a stroked path is kept as a stroke', () => {
+  const paths = extractOutline(
+    [PDF_OPS.constructPath],
+    [construct(PDF_OPS.stroke, [DRAW_OP.moveTo, 0, 0, DRAW_OP.lineTo, 10, 0])],
+    IDENTITY
+  )
+  assert.equal(paths.length, 1)
+  assert.equal(paths[0]?.paint, 'stroke')
+  assert.deepEqual(paths[0]?.commands, [
+    { op: 'M', x: 0, y: 0 },
+    { op: 'L', x: 10, y: 0 }
+  ])
+})
+
+test('a filled path is outlined by default, and dropped when fills are off', () => {
+  const fn = [PDF_OPS.constructPath]
+  const args = [
+    construct(PDF_OPS.fill, [
+      DRAW_OP.moveTo, 0, 0,
+      DRAW_OP.lineTo, 4, 0,
+      DRAW_OP.lineTo, 4, 4,
+      DRAW_OP.closePath
+    ])
+  ]
+  const outlined = extractOutline(fn, args, IDENTITY)
+  assert.equal(outlined.length, 1)
+  assert.equal(outlined[0]?.paint, 'fill')
+  assert.equal(extractOutline(fn, args, IDENTITY, { strokeFills: false }).length, 0)
+})
+
+test('a clip-only path (endPath) is not drawn', () => {
+  const paths = extractOutline(
+    [PDF_OPS.constructPath],
+    [construct(PDF_OPS.endPath, [DRAW_OP.moveTo, 0, 0, DRAW_OP.lineTo, 10, 0])],
+    IDENTITY
+  )
+  assert.equal(paths.length, 0)
+})
+
+test('save, transform and restore move the path and put it back', () => {
+  const fn = [PDF_OPS.save, PDF_OPS.transform, PDF_OPS.constructPath, PDF_OPS.restore, PDF_OPS.constructPath]
+  const args = [
+    [],
+    [2, 0, 0, 2, 10, 20],
+    construct(PDF_OPS.stroke, [DRAW_OP.moveTo, 0, 0, DRAW_OP.lineTo, 1, 0]),
+    [],
+    construct(PDF_OPS.stroke, [DRAW_OP.moveTo, 0, 0, DRAW_OP.lineTo, 1, 0])
+  ]
+  const paths = extractOutline(fn, args, IDENTITY)
+  assert.equal(paths.length, 2)
+  assert.deepEqual(paths[0]?.commands, [
+    { op: 'M', x: 10, y: 20 },
+    { op: 'L', x: 12, y: 20 }
+  ])
+  assert.deepEqual(paths[1]?.commands, [
+    { op: 'M', x: 0, y: 0 },
+    { op: 'L', x: 1, y: 0 }
+  ])
+})
+
+test('a form XObject matrix is applied and then undone', () => {
+  const fn = [
+    PDF_OPS.paintFormXObjectBegin,
+    PDF_OPS.constructPath,
+    PDF_OPS.paintFormXObjectEnd,
+    PDF_OPS.constructPath
+  ]
+  const args = [
+    [[1, 0, 0, 1, 3, 4], null],
+    construct(PDF_OPS.stroke, [DRAW_OP.moveTo, 0, 0]),
+    [],
+    construct(PDF_OPS.stroke, [DRAW_OP.moveTo, 0, 0])
+  ]
+  const paths = extractOutline(fn, args, IDENTITY)
+  assert.deepEqual(paths[0]?.commands, [{ op: 'M', x: 3, y: 4 }])
+  assert.deepEqual(paths[1]?.commands, [{ op: 'M', x: 0, y: 0 }])
+})
+
+test('a full-page background rectangle is dropped', () => {
+  const fn = [PDF_OPS.constructPath]
+  const args = [
+    construct(PDF_OPS.fill, [
+      DRAW_OP.moveTo, 0, 0,
+      DRAW_OP.lineTo, 100, 0,
+      DRAW_OP.lineTo, 100, 100,
+      DRAW_OP.lineTo, 0, 100,
+      DRAW_OP.closePath
+    ])
+  ]
+  assert.equal(extractOutline(fn, args, IDENTITY, { pageWidthPx: 100, pageHeightPx: 100 }).length, 0)
+  assert.equal(extractOutline(fn, args, IDENTITY, { pageWidthPx: 400, pageHeightPx: 400 }).length, 1)
+})
+
+test('the pinned OPS codes match pdfjs-dist', async (t) => {
+  let ops: Record<string, number>
+  try {
+    const module = (await import('pdfjs-dist')) as unknown as { OPS: Record<string, number> }
+    ops = module.OPS
+  } catch {
+    t.skip('pdfjs-dist is not importable in this environment')
+    return
+  }
+  for (const [name, value] of Object.entries(PDF_OPS)) {
+    assert.equal(ops[name], value, `OPS.${name}`)
+  }
+})
