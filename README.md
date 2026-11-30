@@ -50,6 +50,31 @@ npm run build
 The signalling Worker lives in `worker/` and needs `wrangler` (not yet a dependency — added
 when the signalling work starts; see the plan).
 
+### Testing on a phone
+
+`getUserMedia` needs a secure context, so a phone cannot use `http://<lan-ip>:5173`. A
+Cloudflare quick tunnel gives an HTTPS URL with no account and no DNS:
+
+```
+npm run dev:tunnel     # dev server + tunnel; prints the phone URL
+```
+
+Open the printed `https://*.trycloudflare.com` URL on the phone. Ctrl-C stops both. Needs
+`cloudflared` on PATH (`brew install cloudflared`). `npm run tunnel` starts only the tunnel,
+if the dev server is already running (start that with `PATTERNCAST_TUNNEL=1 npm run dev` so
+its HMR points at the tunnel).
+
+The tunnel uses **HTTP/2** by default. QUIC is faster but needs UDP egress to Cloudflare's
+edge, which VPNs and locked-down networks block — when that happens the tunnel silently
+serves a 530. Set `CLOUDFLARED_PROTOCOL=auto` (or `quic`) to use the faster transport.
+
+Each run gets a **brand-new hostname**, and a local DNS resolver may have cached a negative
+answer for it before Cloudflare published the record. If the phone cannot resolve the URL
+right after it prints, wait a minute (the cache is short-lived) — the tunnel itself is up.
+
+This is for development, not the deployment — a named tunnel bound to a real hostname is a
+separate setup.
+
 ## Related
 
 - **boltbook** — the fabric and pattern library this grew out of. Its "export to patterncast"
