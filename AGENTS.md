@@ -27,6 +27,11 @@ Worker's environment.
 **Mobile-first.** The camera is a phone camera. Design for the phone at the cloth first, with
 touch targets and a live view; the desktop is a distant second.
 
+**Units: imperial by default.** Sewing still works in inches, and the ruler on the wall is
+usually an imperial one — which is the ruler the calibration sheet has to be checked against.
+Metric is offered everywhere a unit is shown, never as the default. `client/units.ts` holds the
+default; `test/units.test.ts` fails if it changes.
+
 ## The rules that matter here
 
 - **No accounts, and nothing stored.** The client is static and the signalling Worker is

@@ -1,4 +1,5 @@
 import { arucoMarkerMatrix } from 'aruco-marker'
+import { DEFAULT_UNITS, INCH_MM, type UnitSystem } from './units'
 
 /**
  * The calibration sheet's geometry, as pure numbers in millimetres.
@@ -26,42 +27,101 @@ export const PAPER_SIZES: Readonly<Record<PaperId, PaperSize>> = {
 
 export const PAPER_IDS: readonly PaperId[] = ['a4', 'letter']
 
-/** The printed ruler: 100 mm long, a tick every millimetre, a labelled mark every centimetre. */
-export const RULER_LENGTH_MM = 100
-export const RULER_MINOR_MM = 1
-export const RULER_MAJOR_EVERY = 10
+/**
+ * The sheet's inner margins. The component sets them inline from these, so the fit check in
+ * `test/sheet.test.ts` and the printed page cannot disagree.
+ */
+export const SHEET_MARGIN_TOP_MM = 20
+export const SHEET_MARGIN_SIDE_MM = 12
+
+/** The printable width of a sheet — what a ruler has to fit inside. */
+export function printableWidthMm(paper: PaperSize): number {
+  return paper.widthMm - 2 * SHEET_MARGIN_SIDE_MM
+}
+
+export type TickTier = 'major' | 'half' | 'quarter' | 'minor'
 
 export interface RulerTick {
   readonly index: number
   readonly xMm: number
-  readonly major: boolean
-  /** Centimetres, or null on a minor tick. */
+  readonly tier: TickTier
+  /** The measurement at a labelled tick, in the strip's own unit; null elsewhere. */
   readonly label: string | null
 }
 
-/** Tick positions along the ruler, from 0 to `lengthMm` inclusive. */
-export function rulerTicks(
-  lengthMm: number = RULER_LENGTH_MM,
-  minorMm: number = RULER_MINOR_MM,
-  majorEvery: number = RULER_MAJOR_EVERY
-): RulerTick[] {
-  const count = Math.round(lengthMm / minorMm)
+export interface RulerScale {
+  readonly unit: UnitSystem
+  /** Distance between the smallest ticks. */
+  readonly stepMm: number
+  /** Number of steps; the strip is `count * stepMm` long. */
+  readonly count: number
+  /** Index divisors that earn a taller tick, tallest first. */
+  readonly emphasis: ReadonlyArray<{ readonly every: number; readonly tier: TickTier }>
+  /** Index divisor that earns a printed label. */
+  readonly labelEvery: number
+  readonly labelOf: (index: number) => string
+}
+
+/**
+ * Two rulers, the same sheet. Imperial is what the default is set to: a person checking the
+ * print against the ruler on the wall is almost always holding inches.
+ */
+export const RULER_SCALES: Readonly<Record<UnitSystem, RulerScale>> = {
+  imperial: {
+    unit: 'imperial',
+    stepMm: INCH_MM / 16,
+    count: 6 * 16,
+    emphasis: [
+      { every: 16, tier: 'major' },
+      { every: 8, tier: 'half' },
+      { every: 4, tier: 'quarter' }
+    ],
+    labelEvery: 16,
+    labelOf: (index) => String(index / 16)
+  },
+  metric: {
+    unit: 'metric',
+    stepMm: 1,
+    count: 100,
+    emphasis: [
+      { every: 10, tier: 'major' },
+      { every: 5, tier: 'half' }
+    ],
+    labelEvery: 10,
+    labelOf: (index) => String(index / 10)
+  }
+}
+
+/** Tick positions along the ruler, from 0 to the strip's end inclusive. */
+export function rulerTicks(unit: UnitSystem = DEFAULT_UNITS): RulerTick[] {
+  const scale = RULER_SCALES[unit]
   const ticks: RulerTick[] = []
-  for (let index = 0; index <= count; index += 1) {
-    const xMm = index * minorMm
-    const major = index % majorEvery === 0
+  for (let index = 0; index <= scale.count; index += 1) {
+    const tier = scale.emphasis.find((mark) => index % mark.every === 0)?.tier ?? 'minor'
     ticks.push({
       index,
-      xMm,
-      major,
-      label: major ? String(Number((xMm / 10).toFixed(2))) : null
+      xMm: index * scale.stepMm,
+      tier,
+      label: index % scale.labelEvery === 0 ? scale.labelOf(index) : null
     })
   }
   return ticks
 }
 
-/** The ArUco marker, printed at a known size so the camera gets a scale reference. */
-export const FIDUCIAL_SIZE_MM = 40
+export function rulerLengthMm(unit: UnitSystem = DEFAULT_UNITS): number {
+  const scale = RULER_SCALES[unit]
+  return scale.count * scale.stepMm
+}
+
+/**
+ * The ArUco marker, printed at a known size so the camera gets a scale reference.
+ *
+ * A fixed physical size, deliberately **not** dependent on the unit setting: if it changed with
+ * the units, a sheet printed in one unit and read by an app set to the other would be off by
+ * about 1.6%, silently. Two inches, because the default unit is imperial and a round number
+ * reads as intentional on the sheet.
+ */
+export const FIDUCIAL_SIZE_MM = 2 * INCH_MM
 /** Marker id in the classic 5×5 ArUco dictionary (0–1023), picked for a balanced pattern. */
 export const FIDUCIAL_ID = 22
 /** The marker is 5×5 data cells inside a one-cell black border. */

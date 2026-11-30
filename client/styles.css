@@ -245,8 +245,16 @@ header p {
   position: absolute;
   bottom: 0;
   width: 0.2mm;
-  height: 3mm;
+  height: 1.6mm;
   background: #000000;
+}
+
+.ruler .tick.quarter {
+  height: 2.6mm;
+}
+
+.ruler .tick.half {
+  height: 3.6mm;
 }
 
 .ruler .tick.major {

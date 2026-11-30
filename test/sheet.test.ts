@@ -4,39 +4,70 @@ import { readFileSync } from 'node:fs'
 import { arucoToSVGString } from 'aruco-marker'
 import {
   FIDUCIAL_ID,
+  FIDUCIAL_SIZE_MM,
   PAPER_SIZES,
-  RULER_LENGTH_MM,
   fiducialCells,
+  printableWidthMm,
+  rulerLengthMm,
   rulerTicks
 } from '../client/sheet'
+import { DEFAULT_UNITS, INCH_MM, UNIT_SYSTEMS, formatLength } from '../client/units'
 
-test('the ruler is 100 mm of 1 mm ticks with a mark every centimetre', () => {
+test('the ruler is imperial by default: 6 in of 1/16 in ticks', () => {
   const ticks = rulerTicks()
-  assert.equal(ticks.length, RULER_LENGTH_MM + 1)
-  assert.deepEqual(ticks[0], { index: 0, xMm: 0, major: true, label: '0' })
-  assert.deepEqual(ticks[1], { index: 1, xMm: 1, major: false, label: null })
-  assert.deepEqual(ticks[10], { index: 10, xMm: 10, major: true, label: '1' })
-  assert.deepEqual(ticks[100], { index: 100, xMm: 100, major: true, label: '10' })
+  assert.equal(ticks.length, 6 * 16 + 1)
+  assert.equal(rulerLengthMm(), 6 * INCH_MM)
+  assert.equal(formatLength(rulerLengthMm(), DEFAULT_UNITS), '6 in')
 
-  const majors = ticks.filter((tick) => tick.major)
-  assert.equal(majors.length, 11)
+  // Inches are the tallest mark; halves and quarters step down from them.
+  assert.equal(ticks[0]?.tier, 'major')
+  assert.equal(ticks[1]?.tier, 'minor')
+  assert.equal(ticks[4]?.tier, 'quarter')
+  assert.equal(ticks[8]?.tier, 'half')
+  assert.equal(ticks[16]?.tier, 'major')
+
+  // Labelled whole inches, 0 through 6, each at its true position.
+  const labelled = ticks.filter((tick) => tick.label !== null)
   assert.deepEqual(
-    majors.map((tick) => tick.xMm),
-    [0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100]
+    labelled.map((tick) => tick.label),
+    ['0', '1', '2', '3', '4', '5', '6']
+  )
+  assert.deepEqual(
+    labelled.map((tick) => Math.round(tick.xMm / INCH_MM)),
+    [0, 1, 2, 3, 4, 5, 6]
   )
 })
 
-test('the ruler honours a different tick spacing', () => {
-  const ticks = rulerTicks(50, 5, 5)
-  assert.equal(ticks.length, 11)
+test('the metric ruler is still there, and still right', () => {
+  const ticks = rulerTicks('metric')
+  assert.equal(ticks.length, 101)
+  assert.equal(rulerLengthMm('metric'), 100)
+  assert.equal(formatLength(rulerLengthMm('metric'), 'metric'), '100 mm')
   assert.deepEqual(
-    ticks.filter((tick) => tick.major).map((tick) => [tick.xMm, tick.label]),
-    [
-      [0, '0'],
-      [25, '2.5'],
-      [50, '5']
-    ]
+    ticks.filter((tick) => tick.label !== null).map((tick) => tick.label),
+    ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '10']
   )
+  assert.equal(ticks[5]?.tier, 'half')
+  assert.equal(ticks[10]?.tier, 'major')
+})
+
+test('the fiducial is one fixed size, round in the default unit', () => {
+  // Fixed, never unit-dependent: a sheet printed in one unit and read by an app set to the
+  // other must not disagree about scale.
+  assert.equal(FIDUCIAL_SIZE_MM, 2 * INCH_MM)
+  assert.equal(formatLength(FIDUCIAL_SIZE_MM, 'imperial'), '2 in')
+  assert.equal(formatLength(FIDUCIAL_SIZE_MM, 'metric'), '50.8 mm')
+})
+
+test('every ruler fits the printable width of every paper', () => {
+  for (const paper of Object.values(PAPER_SIZES)) {
+    for (const unit of UNIT_SYSTEMS) {
+      assert.ok(
+        rulerLengthMm(unit) <= printableWidthMm(paper),
+        `the ${unit} ruler (${rulerLengthMm(unit)} mm) must fit ${paper.name} (${printableWidthMm(paper)} mm)`
+      )
+    }
+  }
 })
 
 test('the paper sizes are the real ones', () => {
@@ -54,7 +85,6 @@ test('the fiducial renders the same cells as the marker library', () => {
   // The library draws one white rect per set bit; ours must match, cell for cell.
   const rects = arucoToSVGString(FIDUCIAL_ID).match(/<rect x="[1-5]" /g) ?? []
   assert.equal(cells.length, rects.length)
-  // Every cell sits inside the border, never on it.
   for (const cell of cells) {
     assert.ok(cell.x >= 1 && cell.x <= 5)
     assert.ok(cell.y >= 1 && cell.y <= 5)

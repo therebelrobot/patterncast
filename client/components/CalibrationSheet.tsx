@@ -5,13 +5,15 @@ import {
   PAPER_SIZES,
   REGISTRATION_INSET_MM,
   REGISTRATION_SIZE_MM,
-  RULER_LENGTH_MM,
+  SHEET_MARGIN_SIDE_MM,
+  SHEET_MARGIN_TOP_MM,
   fiducialCells,
+  rulerLengthMm,
   rulerTicks,
   type PaperId
 } from '../sheet'
+import { formatLength, type UnitSystem } from '../units'
 
-const TICKS = rulerTicks()
 const CELLS = fiducialCells(FIDUCIAL_ID)
 
 const CORNERS = [
@@ -25,16 +27,30 @@ const CORNERS = [
  * The calibration sheet: a page a person prints at 100% and a camera reads.
  *
  * It carries the ArUco fiducial (known size, so the camera gets scale), registration crosses at
- * known corners, and a 100 mm ruler strip — the human check that the print really is true size.
+ * known corners, and a ruler strip — the human check that the print really is true size. The
+ * ruler is imperial by default, because that is the ruler most people will hold it up against.
  * The physical page box comes from the swapped `print-*.css`, which owns `@page`.
  */
-export function CalibrationSheet({ paper }: { readonly paper: PaperId }) {
+export function CalibrationSheet({
+  paper,
+  unit
+}: {
+  readonly paper: PaperId
+  readonly unit: UnitSystem
+}) {
   const size = PAPER_SIZES[paper]
+  const ticks = rulerTicks(unit)
+  const rulerLength = formatLength(rulerLengthMm(unit), unit)
   const inset = `${REGISTRATION_INSET_MM}mm`
   const registration = `${REGISTRATION_SIZE_MM}mm`
 
   return (
-    <div className="sheet-page">
+    <div
+      className="sheet-page"
+      style={{
+        padding: `${SHEET_MARGIN_TOP_MM}mm ${SHEET_MARGIN_SIDE_MM}mm`
+      }}
+    >
       {CORNERS.map((corner) => (
         <svg
           key={corner.key}
@@ -57,21 +73,21 @@ export function CalibrationSheet({ paper }: { readonly paper: PaperId }) {
       <h2 className="sheet-title">Calibration sheet</h2>
       <p className="sheet-lead">
         Print at <strong>100%</strong> — never “fit to page”. Then measure the ruler below with a
-        real ruler: it must read exactly {RULER_LENGTH_MM} mm.
+        real ruler: it must read exactly {rulerLength}.
       </p>
 
-      <div className="ruler" style={{ width: `${RULER_LENGTH_MM}mm` }}>
-        {TICKS.map((tick) => (
+      <div className="ruler" style={{ width: `${rulerLengthMm(unit)}mm` }}>
+        {ticks.map((tick) => (
           <span
             key={tick.index}
-            className={tick.major ? 'tick major' : 'tick'}
+            className={`tick ${tick.tier}`}
             style={{ left: `${tick.xMm}mm` }}
           >
             {tick.label !== null && <em>{tick.label}</em>}
           </span>
         ))}
       </div>
-      <p className="sheet-caption">{RULER_LENGTH_MM} mm — verify with a physical ruler</p>
+      <p className="sheet-caption">{rulerLength} — verify with a physical ruler</p>
 
       <div className="fiducial">
         <svg
@@ -94,7 +110,7 @@ export function CalibrationSheet({ paper }: { readonly paper: PaperId }) {
             />
           ))}
         </svg>
-        <p className="sheet-caption">ArUco marker · {FIDUCIAL_SIZE_MM} mm</p>
+        <p className="sheet-caption">ArUco marker · {formatLength(FIDUCIAL_SIZE_MM, unit)}</p>
       </div>
 
       <p className="sheet-foot">patterncast · {size.name}</p>
