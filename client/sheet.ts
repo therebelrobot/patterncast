@@ -104,14 +104,14 @@ export const RULER_SCALES: Readonly<Record<UnitSystem, RulerScale>> = {
 }
 
 /** Tick positions along the ruler, from 0 to the strip's end inclusive. */
-export function rulerTicks(unit: UnitSystem = DEFAULT_UNITS): RulerTick[] {
+export function rulerTicks(unit: UnitSystem = DEFAULT_UNITS, correction = 1): RulerTick[] {
   const scale = RULER_SCALES[unit]
   const ticks: RulerTick[] = []
   for (let index = 0; index <= scale.count; index += 1) {
     const tier = scale.emphasis.find((mark) => index % mark.every === 0)?.tier ?? 'minor'
     ticks.push({
       index,
-      xMm: index * scale.stepMm,
+      xMm: index * scale.stepMm * correction,
       tier,
       label: index % scale.labelEvery === 0 ? scale.labelOf(index) : null
     })
@@ -119,9 +119,26 @@ export function rulerTicks(unit: UnitSystem = DEFAULT_UNITS): RulerTick[] {
   return ticks
 }
 
-export function rulerLengthMm(unit: UnitSystem = DEFAULT_UNITS): number {
+export function rulerLengthMm(unit: UnitSystem = DEFAULT_UNITS, correction = 1): number {
   const scale = RULER_SCALES[unit]
-  return scale.count * scale.stepMm
+  return scale.count * scale.stepMm * correction
+}
+
+/**
+ * How far the sheet may be counter-scaled to compensate for a printer.
+ *
+ * When a printer prints short, the sheet is drawn long — every true-size length multiplied by
+ * `1 / printer scale` — so the next print lands at 1:1. The upper bound keeps the longest ruler
+ * (6 in, imperial) inside the narrowest printable width (A4); `test/sheet.test.ts` asserts it, so
+ * a correction can never run the ruler off the page. The lower bound stops a mistyped measurement
+ * from shrinking the sheet to nothing.
+ */
+export const MIN_CORRECTION = 0.5
+export const MAX_CORRECTION = 1.2
+
+export function clampCorrection(correction: number): number {
+  if (!Number.isFinite(correction) || correction <= 0) return 1
+  return Math.min(MAX_CORRECTION, Math.max(MIN_CORRECTION, correction))
 }
 
 /**

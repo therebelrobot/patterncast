@@ -184,6 +184,52 @@ header p {
   cursor: pointer;
 }
 
+.verify {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin-top: 1rem;
+  padding: 0.85rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: 0.6rem;
+}
+
+.verify label {
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+
+.verify .measured {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.verify input {
+  width: 6rem;
+  font: inherit;
+  padding: 0.35rem 0.5rem;
+  border: 1px solid var(--line);
+  border-radius: 0.4rem;
+  background: transparent;
+  color: inherit;
+}
+
+.scale-result {
+  margin: 0;
+  font-size: 0.9rem;
+}
+
+.link {
+  font: inherit;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
 .sheet-scroll {
   display: flex;
   /* A phone shows a 210 mm page wider than the viewport; keep the left edge in reach. */
@@ -213,6 +259,12 @@ header p {
   font-size: 11pt;
   -webkit-print-color-adjust: exact;
   print-color-adjust: exact;
+  /* The sheet's content is one centred block, so a print correction grows it symmetrically. */
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
 }
 
 .sheet-page .reg {
@@ -222,6 +274,12 @@ header p {
 .sheet-title {
   margin: 0 0 2mm;
   font-size: 16pt;
+}
+
+.sheet-compensating {
+  margin: 0 0 4mm;
+  font-size: 9pt;
+  color: #444444;
 }
 
 .sheet-lead {

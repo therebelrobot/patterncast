@@ -6,8 +6,11 @@ import {
   DEFAULT_PAPER,
   FIDUCIAL_ID,
   FIDUCIAL_SIZE_MM,
+  MAX_CORRECTION,
+  MIN_CORRECTION,
   PAPER_IDS,
   PAPER_SIZES,
+  clampCorrection,
   fiducialCells,
   printableWidthMm,
   rulerLengthMm,
@@ -70,6 +73,35 @@ test('every ruler fits the printable width of every paper', () => {
       )
     }
   }
+})
+
+test('a print correction expands the ruler, and stays inside the paper', () => {
+  // The iOS case: a 6 in ruler landed 3/8 in short, so the next sheet is drawn 1/0.9375 longer.
+  const corrected = rulerLengthMm('imperial', 1 / 0.9375)
+  assert.ok(Math.abs(corrected - (6 * INCH_MM) / 0.9375) < 1e-9)
+
+  // Even at the largest correction, the longest ruler still fits the narrowest paper.
+  for (const paper of Object.values(PAPER_SIZES)) {
+    for (const unit of UNIT_SYSTEMS) {
+      assert.ok(
+        rulerLengthMm(unit, MAX_CORRECTION) <= printableWidthMm(paper),
+        `the ${unit} ruler at MAX_CORRECTION must fit ${paper.name}`
+      )
+    }
+  }
+})
+
+test('tick positions move with the correction', () => {
+  const ticks = rulerTicks('imperial', 2)
+  assert.equal(ticks[ticks.length - 1]?.xMm, 6 * INCH_MM * 2)
+})
+
+test('clampCorrection keeps a correction usable', () => {
+  assert.equal(clampCorrection(1), 1)
+  assert.equal(clampCorrection(1.0667), 1.0667)
+  assert.equal(clampCorrection(5), MAX_CORRECTION)
+  assert.equal(clampCorrection(0.1), MIN_CORRECTION)
+  assert.equal(clampCorrection(Number.NaN), 1)
 })
 
 test('the paper sizes are the real ones', () => {

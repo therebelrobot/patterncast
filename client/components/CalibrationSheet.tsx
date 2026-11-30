@@ -29,20 +29,30 @@ const CORNERS = [
  * It carries the ArUco fiducial (known size, so the camera gets scale), registration crosses at
  * known corners, and a ruler strip — the human check that the print really is true size. The
  * ruler is imperial by default, because that is the ruler most people will hold it up against.
+ *
+ * `correction` counter-scales the true-size lengths so a printer that prints short still lands at
+ * 1:1 on the next print (see `client/sheet.ts`); the block is centred, so it grows symmetrically.
+ *
  * The physical page box comes from the swapped `print-*.css`, which owns `@page`.
  */
 export function CalibrationSheet({
   paper,
-  unit
+  unit,
+  correction = 1
 }: {
   readonly paper: PaperId
   readonly unit: UnitSystem
+  readonly correction?: number
 }) {
   const size = PAPER_SIZES[paper]
-  const ticks = rulerTicks(unit)
-  const rulerLength = formatLength(rulerLengthMm(unit), unit)
+  const ticks = rulerTicks(unit, correction)
+  // The ruler is labelled with its true size; the drawn strip is that length times the correction.
+  const rulerLabel = formatLength(rulerLengthMm(unit, 1), unit)
+  const rulerWidthMm = rulerLengthMm(unit, correction)
+  const fiducialMm = FIDUCIAL_SIZE_MM * correction
+  const registrationMm = REGISTRATION_SIZE_MM * correction
   const inset = `${REGISTRATION_INSET_MM}mm`
-  const registration = `${REGISTRATION_SIZE_MM}mm`
+  const registration = `${registrationMm}mm`
 
   return (
     <div
@@ -71,33 +81,36 @@ export function CalibrationSheet({
       ))}
 
       <h2 className="sheet-title">Calibration sheet</h2>
+
+      {correction !== 1 && (
+        <p className="sheet-compensating">
+          Compensating for your printer: lengths drawn ×{correction.toFixed(3)}
+        </p>
+      )}
+
       <p className="sheet-lead">
         Print at <strong>100%</strong> — never “fit to page”. Then measure the ruler below with a
-        real ruler: it must read exactly {rulerLength}.
+        real ruler: it must read exactly {rulerLabel}.
       </p>
 
-      <div className="ruler" style={{ width: `${rulerLengthMm(unit)}mm` }}>
+      <div className="ruler" style={{ width: `${rulerWidthMm}mm` }}>
         {ticks.map((tick) => (
-          <span
-            key={tick.index}
-            className={`tick ${tick.tier}`}
-            style={{ left: `${tick.xMm}mm` }}
-          >
+          <span key={tick.index} className={`tick ${tick.tier}`} style={{ left: `${tick.xMm}mm` }}>
             {tick.label !== null && <em>{tick.label}</em>}
           </span>
         ))}
       </div>
-      <p className="sheet-caption">{rulerLength} — verify with a physical ruler</p>
+      <p className="sheet-caption">{rulerLabel} — verify with a physical ruler</p>
       <p className="sheet-hint">
-        Not exactly {rulerLength}? The printer is scaling the page. Set the paper size to{' '}
+        Not exactly {rulerLabel}? The printer is scaling the page. Set the paper size to{' '}
         {size.name} and the scale to 100%.
       </p>
 
       <div className="fiducial">
         <svg
           viewBox={`0 0 ${FIDUCIAL_VIEWBOX} ${FIDUCIAL_VIEWBOX}`}
-          width={`${FIDUCIAL_SIZE_MM}mm`}
-          height={`${FIDUCIAL_SIZE_MM}mm`}
+          width={`${fiducialMm}mm`}
+          height={`${fiducialMm}mm`}
           shapeRendering="crispEdges"
           role="img"
           aria-label={`ArUco marker ${FIDUCIAL_ID}, ${FIDUCIAL_SIZE_MM} millimetres`}
