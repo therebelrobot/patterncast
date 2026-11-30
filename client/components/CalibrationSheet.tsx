@@ -88,6 +88,10 @@ export function CalibrationSheet({
         ))}
       </div>
       <p className="sheet-caption">{rulerLength} — verify with a physical ruler</p>
+      <p className="sheet-hint">
+        Not exactly {rulerLength}? The printer is scaling the page. Set the paper size to{' '}
+        {size.name} and the scale to 100%.
+      </p>
 
       <div className="fiducial">
         <svg

@@ -28,6 +28,17 @@ export const PAPER_SIZES: Readonly<Record<PaperId, PaperSize>> = {
 export const PAPER_IDS: readonly PaperId[] = ['a4', 'letter']
 
 /**
+ * The paper the sheet is laid out for, by default.
+ *
+ * Letter, for the same reason the ruler is imperial: it is what the printer in front of the
+ * person is loaded with, and a sheet laid out for one paper and printed on the other is scaled
+ * by the driver — a 6 in ruler came out ⅜ in short exactly that way. A4 stays selectable.
+ *
+ * `test/sheet.test.ts` fails if this changes.
+ */
+export const DEFAULT_PAPER: PaperId = 'letter'
+
+/**
  * The sheet's inner margins. The component sets them inline from these, so the fit check in
  * `test/sheet.test.ts` and the printed page cannot disagree.
  */

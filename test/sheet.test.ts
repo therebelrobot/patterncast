@@ -3,8 +3,10 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { arucoToSVGString } from 'aruco-marker'
 import {
+  DEFAULT_PAPER,
   FIDUCIAL_ID,
   FIDUCIAL_SIZE_MM,
+  PAPER_IDS,
   PAPER_SIZES,
   fiducialCells,
   printableWidthMm,
@@ -78,6 +80,17 @@ test('the paper sizes are the real ones', () => {
     widthMm: 215.9,
     heightMm: 279.4
   })
+})
+
+test('the default paper is Letter', () => {
+  assert.equal(
+    DEFAULT_PAPER,
+    'letter',
+    'Letter by default, like imperial units: a sheet laid out for one paper and printed on the ' +
+      'other is scaled by the driver, and every measurement on it is then wrong. Keep A4 ' +
+      'selectable, but do not make it the default.'
+  )
+  assert.ok(PAPER_IDS.includes(DEFAULT_PAPER))
 })
 
 test('the fiducial renders the same cells as the marker library', () => {

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { CalibrationSheet } from '../components/CalibrationSheet'
-import { PAPER_IDS, PAPER_SIZES, type PaperId } from '../sheet'
+import { PAPER_IDS, PAPER_SIZES, DEFAULT_PAPER, type PaperId } from '../sheet'
 import { DEFAULT_UNITS, UNIT_LABELS, UNIT_SYSTEMS, type UnitSystem } from '../units'
 
 /**
@@ -9,11 +9,12 @@ import { DEFAULT_UNITS, UNIT_LABELS, UNIT_SYSTEMS, type UnitSystem } from '../un
  * The page box lives in a swapped stylesheet (`/print-a4.css`, `/print-letter.css`) because
  * `@page` cannot be selected by a class. Everything else on screen is hidden when printing.
  *
- * The ruler is **imperial by default** (see `client/units.ts`) — the person checking the print
- * is holding the ruler they own, and that is usually marked in inches.
+ * **Letter paper and imperial by default** (`client/sheet.ts`, `client/units.ts`): a sheet laid
+ * out for one paper and printed on the other is scaled by the driver, and every measurement on
+ * it is then wrong. A4 and metric stay selectable.
  */
 export function CalibrationScreen() {
-  const [paper, setPaper] = useState<PaperId>('a4')
+  const [paper, setPaper] = useState<PaperId>(DEFAULT_PAPER)
   const [unit, setUnit] = useState<UnitSystem>(DEFAULT_UNITS)
 
   useEffect(() => {
@@ -61,7 +62,9 @@ export function CalibrationScreen() {
       </div>
 
       <p className="note no-print">
-        Print at 100% (no “fit to page”), then measure the ruler with a real ruler before you
+        Print at 100% (no “fit to page”) and choose <strong>{PAPER_SIZES[paper].name}</strong>{' '}
+        paper in the print dialog. If the paper does not match, the printer scales the sheet and
+        every measurement on it is wrong. Then measure the ruler with a real ruler before you
         trust the overlay.
       </p>
 
