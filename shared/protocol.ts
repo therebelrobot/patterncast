@@ -1,0 +1,44 @@
+/**
+ * The vocabulary shared by the client and the signalling Worker.
+ *
+ * The Worker treats `signal.payload` as opaque: it forwards SDP and ICE candidates without
+ * reading them. Authentication is not the Worker's job — it is the pairing ticket, checked
+ * out of band by the two devices themselves.
+ */
+
+/** One message on the room WebSocket. The server only ever looks at `type` and the room. */
+export type SignalMessage =
+  | { type: 'hello'; room: string; role: Role; code: string }
+  | { type: 'peer-joined'; role: Role }
+  | { type: 'peer-left' }
+  | { type: 'signal'; payload: unknown }
+  | { type: 'error'; reason: string }
+
+/** Which end of the rig a device is. Assignable, not fixed to a particular device. */
+export type Role = 'rig' | 'handheld'
+
+/**
+ * What a pairing link or QR carries. The room and code are the *capability* — holding them
+ * gets you into the room. The `fingerprint` is the *authentication*: the rig's DTLS
+ * fingerprint, carried out of band so the handheld can verify it is really the rig.
+ */
+export interface PairingTicket {
+  room: string
+  code: string
+  fingerprint: string
+}
+
+/** The ordered v1 steps, shown in the scaffold and mirrored by the plan and the issues. */
+export interface V1Step {
+  id: string
+  title: string
+  detail: string
+}
+
+export const V1_STEPS: readonly V1Step[] = [
+  { id: 'ingest', title: 'Ingest', detail: 'Open a PDF, extract the vector outlines, render line-only.' },
+  { id: 'calibrate', title: 'Calibrate', detail: 'Print a sheet with a fiducial, registration marks and a ruler strip.' },
+  { id: 'cast', title: 'Cast', detail: 'The camera and a homography overlay the pattern on cloth at 1:1.' },
+  { id: 'pair', title: 'Pair', detail: 'A rig and a handheld join a room via a QR/link carrying room + code + fingerprint.' },
+  { id: 'stream', title: 'Stream', detail: 'WebRTC media, peer-to-peer where it can, relayed only when it must be.' }
+]
