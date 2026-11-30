@@ -115,3 +115,203 @@ header p {
   width: 100%;
   height: auto;
 }
+
+/* --- steps --- */
+
+.tabs {
+  display: flex;
+  gap: 0.5rem;
+  margin-top: 1.5rem;
+}
+
+.tabs button {
+  font: inherit;
+  padding: 0.4rem 0.9rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.tabs button[aria-pressed='true'] {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--paper);
+}
+
+/* --- calibration sheet --- */
+
+.calibration {
+  margin-top: 1.5rem;
+}
+
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.paper-toggle {
+  display: inline-flex;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.paper-toggle button {
+  font: inherit;
+  padding: 0.4rem 0.9rem;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.paper-toggle button[aria-pressed='true'] {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.controls .primary {
+  font: inherit;
+  padding: 0.4rem 1rem;
+  border: 1px solid var(--ink);
+  border-radius: 999px;
+  background: var(--ink);
+  color: var(--paper);
+  cursor: pointer;
+}
+
+.sheet-scroll {
+  display: flex;
+  /* A phone shows a 210 mm page wider than the viewport; keep the left edge in reach. */
+  justify-content: safe center;
+  margin-top: 1rem;
+  padding: 0.5rem;
+  border: 1px solid var(--line);
+  border-radius: 0.6rem;
+  background: #ffffff;
+  overflow: auto;
+}
+
+/*
+ * The sheet is paper, not a screen: black on white in both colour schemes, at true size. The
+ * page box comes from the swapped print stylesheet, so A4 and Letter both land right.
+ */
+.sheet-page {
+  position: relative;
+  flex: none;
+  box-sizing: border-box;
+  width: var(--page-width, 210mm);
+  height: var(--page-height, 297mm);
+  /* Top and bottom padding clear the registration crosses at the corners. */
+  padding: 20mm 12mm;
+  background: #ffffff;
+  color: #000000;
+  font-size: 11pt;
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+
+.sheet-page .reg {
+  position: absolute;
+}
+
+.sheet-title {
+  margin: 0 0 2mm;
+  font-size: 16pt;
+}
+
+.sheet-lead {
+  max-width: 120mm;
+  margin: 0 0 12mm;
+}
+
+.sheet-caption {
+  margin: 2mm 0 0;
+  font-size: 8pt;
+  color: #444444;
+}
+
+.ruler {
+  position: relative;
+  height: 14mm;
+  border-bottom: 0.3mm solid #000000;
+}
+
+.ruler .tick {
+  position: absolute;
+  bottom: 0;
+  width: 0.2mm;
+  height: 3mm;
+  background: #000000;
+}
+
+.ruler .tick.major {
+  height: 5mm;
+}
+
+.ruler .tick em {
+  position: absolute;
+  top: 5.5mm;
+  left: 0;
+  transform: translateX(-50%);
+  font-size: 7pt;
+  font-style: normal;
+}
+
+.fiducial {
+  margin-top: 20mm;
+}
+
+.fiducial svg {
+  display: block;
+}
+
+.sheet-foot {
+  position: absolute;
+  bottom: 8mm;
+  left: 50%;
+  margin: 0;
+  font-size: 8pt;
+  color: #666666;
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+
+  html,
+  body {
+    background: #ffffff;
+  }
+
+  .shell {
+    max-width: none;
+    margin: 0;
+    padding: 0;
+  }
+
+  .calibration {
+    margin: 0;
+  }
+
+  .sheet-scroll {
+    display: block;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: #ffffff;
+    overflow: visible;
+  }
+
+  .sheet-page {
+    margin: 0;
+  }
+}

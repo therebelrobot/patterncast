@@ -1,0 +1,14 @@
+/*
+ * The printer's page for US Letter. Loaded only while Letter is selected, because @page cannot be
+ * set by a class. These values must match PAPER_SIZES.letter in client/sheet.ts — asserted in
+ * test/sheet.test.ts.
+ */
+@page {
+  size: Letter;
+  margin: 0;
+}
+
+:root {
+  --page-width: 215.9mm;
+  --page-height: 279.4mm;
+}
