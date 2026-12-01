@@ -1,0 +1,51 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { CORNER_ERROR_PX, GOOD_ERROR_MM, MIN_PX_PER_MM, accuracyOf } from '../client/accuracy'
+import type { Point } from '../client/homography'
+
+const MARKER_MM = 50.8
+
+const square = (size: number): Point[] => [
+  { x: 0, y: 0 },
+  { x: size, y: 0 },
+  { x: size, y: size },
+  { x: 0, y: size }
+]
+
+test('the tolerance is one millimetre of corner error', () => {
+  assert.equal(MIN_PX_PER_MM, CORNER_ERROR_PX / GOOD_ERROR_MM)
+})
+
+test('a marker read at one pixel per millimetre is too coarse', () => {
+  // A 50.8 mm marker spanning ~50.8 px → 1 px/mm → ~1.5 mm of error.
+  const accuracy = accuracyOf(square(MARKER_MM), MARKER_MM)
+  assert.ok(accuracy)
+  assert.equal(accuracy.pxPerMm, 1)
+  assert.equal(Number(accuracy.errorMm.toFixed(2)), Number((CORNER_ERROR_PX / 1).toFixed(2)))
+  assert.equal(accuracy.verdict, 'coarse')
+})
+
+test('a marker read at four pixels per millimetre is good to a fraction of a millimetre', () => {
+  const accuracy = accuracyOf(square(MARKER_MM * 4), MARKER_MM)
+  assert.ok(accuracy)
+  assert.equal(accuracy.pxPerMm, 4)
+  assert.ok(accuracy.errorMm < GOOD_ERROR_MM)
+  assert.equal(accuracy.verdict, 'good')
+})
+
+test('the verdict flips at the tolerance', () => {
+  const above = accuracyOf(square(MARKER_MM * MIN_PX_PER_MM * 1.01), MARKER_MM)
+  assert.ok(above)
+  assert.equal(above.verdict, 'good')
+  assert.ok(above.errorMm < GOOD_ERROR_MM)
+
+  const below = accuracyOf(square(MARKER_MM * MIN_PX_PER_MM * 0.99), MARKER_MM)
+  assert.ok(below)
+  assert.equal(below.verdict, 'coarse')
+  assert.ok(below.errorMm > GOOD_ERROR_MM)
+})
+
+test('unusable corners give no accuracy reading', () => {
+  assert.equal(accuracyOf([], MARKER_MM), null)
+  assert.equal(accuracyOf(square(0), MARKER_MM), null)
+})

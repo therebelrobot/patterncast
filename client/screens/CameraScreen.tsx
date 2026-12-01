@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { captureFrame, listCameras, startCamera, type CameraDevice } from '../camera'
 import { detectFiducial } from '../detect'
 import { NO_NUDGE, type Homography, type Nudge, type Point } from '../homography'
-import { overlayHomography, pixelsPerMillimetre, warpPaths } from '../overlay'
+import { accuracyOf, type Accuracy } from '../accuracy'
+import { overlayHomography, warpPaths } from '../overlay'
 import type { Pattern } from '../pattern'
 import { FIDUCIAL_ID, FIDUCIAL_SIZE_MM } from '../sheet'
 import { pathFromCommands } from '../renderOutline'
@@ -34,7 +35,7 @@ export function CameraScreen({ pattern }: { readonly pattern: Pattern | null }) 
 
   const [nudge, setNudge] = useState<Nudge>(NO_NUDGE)
   const [status, setStatus] = useState<Status>('starting')
-  const [resolution, setResolution] = useState<number | null>(null)
+  const [accuracy, setAccuracy] = useState<Accuracy | null>(null)
   const [devices, setDevices] = useState<readonly CameraDevice[]>([])
   const [deviceId, setDeviceId] = useState<string | undefined>(undefined)
 
@@ -108,7 +109,7 @@ export function CameraScreen({ pattern }: { readonly pattern: Pattern | null }) 
       if (!found) {
         cornersRef.current = null
         setStatus((value) => (value === 'error' ? value : 'no-marker'))
-        setResolution(null)
+        setAccuracy(null)
         return
       }
 
@@ -125,7 +126,7 @@ export function CameraScreen({ pattern }: { readonly pattern: Pattern | null }) 
       })
       cornersRef.current = corners
       setStatus('tracking')
-      setResolution(pixelsPerMillimetre(corners, FIDUCIAL_SIZE_MM))
+      setAccuracy(accuracyOf(corners, FIDUCIAL_SIZE_MM))
     }
 
     const id = window.setInterval(tick, DETECT_INTERVAL_MS)
@@ -246,11 +247,21 @@ export function CameraScreen({ pattern }: { readonly pattern: Pattern | null }) 
         </button>
       </div>
 
-      <p className="note">
-        {resolution ? `Marker reads at ${resolution.toFixed(1)} px per mm. ` : ''}
-        Assumes a flat surface — a draped or curved cloth breaks the overlay. This is a cutting
-        guide, not a replacement for a printed pattern where millimetres matter.
-      </p>
+      <div className={`accuracy ${accuracy?.verdict ?? ''} no-print`}>
+        {accuracy && (
+          <p className="accuracy-headline">
+            Marker reads at <strong>{accuracy.pxPerMm.toFixed(1)} px/mm</strong> — good to about{' '}
+            <strong>±{accuracy.errorMm.toFixed(1)} mm</strong> at the marker
+            {accuracy.verdict === 'coarse' ? '. Move closer: too coarse to cut against.' : '.'}
+          </p>
+        )}
+        <p className="caveat">
+          The overlay assumes a <strong>flat surface</strong> — error grows away from the marker,
+          and a draped or curved cloth breaks it outright. It also assumes the sheet printed true
+          size (the <strong>Calibrate</strong> tab compensates). A cutting guide, not a replacement
+          for a printed pattern where millimetres matter.
+        </p>
+      </div>
     </section>
   )
 }
