@@ -154,6 +154,7 @@ export function CameraScreen({ pattern }: { readonly pattern: Pattern | null }) 
       if (!transform) return
 
       context.strokeStyle = OVERLAY_COLOUR
+      // Width tracks the display. Making it adjustable from here is #18.
       context.lineWidth = Math.max(1, canvas.width / 900)
       context.lineJoin = 'round'
       context.lineCap = 'round'
