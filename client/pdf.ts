@@ -45,8 +45,14 @@ export async function openPdf(data: ArrayBuffer): Promise<OpenedPdf> {
 export interface PageOutline {
   widthPx: number
   heightPx: number
+  /** The page's real size, so the overlay can map a pattern at true scale. */
+  widthMm: number
+  heightMm: number
   paths: ExtractedPath[]
 }
+
+/** PDF user space is 1/72 in. */
+const MM_PER_PT = 25.4 / 72
 
 /** Extract one page's line-only paths, rendered at `scale` device pixels per PDF point. */
 export async function outlinePage(
@@ -56,6 +62,7 @@ export async function outlinePage(
 ): Promise<PageOutline> {
   const page = await pdf.getPage(pageNumber)
   const viewport = page.getViewport({ scale })
+  const base = page.getViewport({ scale: 1 })
   const operatorList = await page.getOperatorList()
   const paths = extractOutline(
     operatorList.fnArray,
@@ -63,7 +70,13 @@ export async function outlinePage(
     viewport.transform as unknown as Matrix,
     { pageWidthPx: viewport.width, pageHeightPx: viewport.height }
   )
-  return { widthPx: viewport.width, heightPx: viewport.height, paths }
+  return {
+    widthPx: viewport.width,
+    heightPx: viewport.height,
+    widthMm: base.width * MM_PER_PT,
+    heightMm: base.height * MM_PER_PT,
+    paths
+  }
 }
 
 export interface FirstPageOutline {

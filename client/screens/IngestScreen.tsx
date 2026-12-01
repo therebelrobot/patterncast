@@ -1,43 +1,48 @@
 import { useEffect, useRef, useState } from 'react'
-import { outlineFirstPage, type PageOutline } from '../pdf'
+import { outlineFirstPage } from '../pdf'
 import { renderOutline } from '../renderOutline'
-
-type State =
-  | { kind: 'idle' }
-  | { kind: 'busy'; name: string }
-  | { kind: 'ready'; name: string; pageCount: number; page: PageOutline }
-  | { kind: 'error'; name: string; message: string }
+import type { Pattern } from '../pattern'
 
 /**
- * Open a pattern PDF and show its first page as line-only. This is the first v1 step: the
- * drawing that every later stage overlays. Nothing is uploaded — the bytes are read here.
+ * Open a pattern PDF and show its first page as line-only. This is the first v1 step: the drawing
+ * that every later stage overlays. Nothing is uploaded — the bytes are read here, and the parsed
+ * outline is handed up so the cast step can use it.
  */
-export function IngestScreen() {
+export function IngestScreen({
+  pattern,
+  onPattern
+}: {
+  readonly pattern: Pattern | null
+  readonly onPattern: (pattern: Pattern) => void
+}) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
-  const [state, setState] = useState<State>({ kind: 'idle' })
+  const [busy, setBusy] = useState<string | null>(null)
+  const [error, setError] = useState<{ name: string; message: string } | null>(null)
 
   useEffect(() => {
-    if (state.kind !== 'ready') return
+    if (!pattern) return
     const canvas = canvasRef.current
     if (!canvas) return
-    renderOutline(canvas, state.page.paths, state.page.widthPx, state.page.heightPx, {
+    renderOutline(canvas, pattern.page.paths, pattern.page.widthPx, pattern.page.heightPx, {
       background: '#ffffff',
       stroke: '#111827',
       devicePixelRatio: window.devicePixelRatio || 1
     })
-  }, [state])
+  }, [pattern])
 
   async function read(file: File): Promise<void> {
-    setState({ kind: 'busy', name: file.name })
+    setBusy(file.name)
+    setError(null)
     try {
       const data = await file.arrayBuffer()
       const { pageCount, page } = await outlineFirstPage(data)
-      setState({ kind: 'ready', name: file.name, pageCount, page })
-    } catch (error) {
-      setState({
-        kind: 'error',
+      onPattern({ name: file.name, pageCount, page })
+      setBusy(null)
+    } catch (cause) {
+      setBusy(null)
+      setError({
         name: file.name,
-        message: error instanceof Error ? error.message : String(error)
+        message: cause instanceof Error ? cause.message : String(cause)
       })
     }
   }
@@ -57,19 +62,20 @@ export function IngestScreen() {
         />
       </label>
 
-      {state.kind === 'busy' && <p className="note">Reading {state.name}…</p>}
+      {busy && <p className="note">Reading {busy}…</p>}
 
-      {state.kind === 'error' && (
+      {error && (
         <p className="note error">
-          Could not read {state.name}: {state.message}
+          Could not read {error.name}: {error.message}
         </p>
       )}
 
-      {state.kind === 'ready' && (
+      {pattern && (
         <>
           <p className="note">
-            {state.name} · {state.pageCount} page{state.pageCount === 1 ? '' : 's'} ·{' '}
-            {state.page.paths.length} line{state.page.paths.length === 1 ? '' : 's'} on page 1
+            {pattern.name} · {pattern.pageCount} page{pattern.pageCount === 1 ? '' : 's'} ·{' '}
+            {pattern.page.paths.length} line{pattern.page.paths.length === 1 ? '' : 's'} on page 1.
+            Go to <strong>Cast</strong> to put it on the cloth.
           </p>
           <div className="sheet">
             <canvas ref={canvasRef} />
