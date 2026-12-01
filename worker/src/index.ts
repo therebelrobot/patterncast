@@ -9,19 +9,40 @@ import type { SignalMessage } from '../../shared/protocol'
  * the only thing a room knows is which sockets are connected, and when the last one closes there is
  * nothing left.
  *
+ * It is built to be reachable by strangers, so the cheap guards against abuse are here as well as
+ * in account configuration ([#21](https://github.com/therebelrobot/patterncast/issues/21)):
+ * a `RELAY_ENABLED` kill switch, an origin allow-list, a frame-size cap, a message rate limit, and
+ * a minimum room-name length — see the constants below.
+ *
  * Authentication is not done here. The pairing ticket (room + code + the rig's DTLS fingerprint) is
  * checked by the two devices themselves, out of band, so this server can stay untrusted.
  */
 
 export interface Env {
   ROOMS: DurableObjectNamespace
+  /** `"false"` refuses every upgrade — the bill kill switch. Unset means enabled. */
+  RELAY_ENABLED?: string
+  /**
+   * Comma-separated origins allowed to open a room. Unset (or empty) allows any.
+   *
+   * A **soft, browser-only** filter: a non-browser client sends no `Origin` and gets through. It
+   * keeps other sites from embedding the endpoint, not a determined attacker.
+   */
+  ALLOWED_ORIGINS?: string
 }
 
-/** `/room/<id>` — a URL-safe room name, up to 64 characters. */
-const ROOM_PATH = /^\/room\/([A-Za-z0-9_-]{1,64})$/
+/** `/room/<id>` — a high-entropy, URL-safe room name, so rooms cannot be guessed or squatted. */
+const ROOM_PATH = /^\/room\/([A-Za-z0-9_-]{16,64})$/
 
 /** A rig and a handheld: two sockets, and no third. */
 const MAX_PEERS = 2
+
+/** SDP and ICE candidates are small; anything larger is not signalling. */
+const MAX_FRAME_BYTES = 64 * 1024
+
+/** A room may relay this many messages per window before an abusive socket is closed. */
+const RATE_WINDOW_MS = 10_000
+const RATE_MAX_MESSAGES = 120
 
 const PEER_JOINED: SignalMessage = { type: 'peer-joined' }
 const PEER_LEFT: SignalMessage = { type: 'peer-left' }
@@ -31,9 +52,14 @@ const PEER_LEFT: SignalMessage = { type: 'peer-left' }
  * wakes on a message, so an idle room costs nothing. Because it keeps no references between calls
  * and writes no storage, there is nothing to expire — the room is the sockets, and it is over when
  * they are.
+ *
+ * Calling `accept()` instead of `acceptWebSocket()` would bill duration for the whole life of the
+ * connection; do not.
  */
 export class Room {
   private readonly ctx: DurableObjectState
+  private windowStart = 0
+  private windowCount = 0
 
   constructor(ctx: DurableObjectState, _env: Env) {
     this.ctx = ctx
@@ -61,8 +87,25 @@ export class Room {
     return new Response(null, { status: 101, webSocket: client })
   }
 
-  /** Relay every frame, unread, to the room's other sockets. */
+  /** Relay every frame, unread, to the room's other sockets — after the abuse guards. */
   async webSocketMessage(ws: WebSocket, message: ArrayBuffer | string): Promise<void> {
+    const bytes = typeof message === 'string' ? message.length : message.byteLength
+    if (bytes > MAX_FRAME_BYTES) {
+      ws.close(1009, 'frame too large')
+      return
+    }
+
+    const now = Date.now()
+    if (now - this.windowStart > RATE_WINDOW_MS) {
+      this.windowStart = now
+      this.windowCount = 0
+    }
+    this.windowCount += 1
+    if (this.windowCount > RATE_MAX_MESSAGES) {
+      ws.close(1008, 'rate limited')
+      return
+    }
+
     for (const peer of this.ctx.getWebSockets()) {
       if (peer === ws) continue
       try {
@@ -94,8 +137,27 @@ export class Room {
   }
 }
 
+/** Whether a request is allowed by the origin allow-list. No `Origin` (a non-browser) passes. */
+function originAllowed(request: Request, allowed: string | undefined): boolean {
+  const list = (allowed ?? '')
+    .split(',')
+    .map((entry) => entry.trim())
+    .filter(Boolean)
+  if (list.length === 0) return true
+  const origin = request.headers.get('Origin')
+  if (!origin) return true
+  return list.includes(origin)
+}
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
+    if ((env.RELAY_ENABLED ?? '').toLowerCase() === 'false') {
+      return new Response('relay disabled', { status: 503 })
+    }
+    if (!originAllowed(request, env.ALLOWED_ORIGINS)) {
+      return new Response('forbidden', { status: 403 })
+    }
+
     const match = ROOM_PATH.exec(new URL(request.url).pathname)
     const room = match?.[1]
     if (!room) return new Response('not found', { status: 404 })

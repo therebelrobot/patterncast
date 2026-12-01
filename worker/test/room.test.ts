@@ -8,13 +8,14 @@ import { Miniflare, convertV4MiniflareOptions } from 'miniflare'
  * The signalling Worker, run for real against workerd through Miniflare.
  *
  * Two peers reach a room and exchange frames, a third is turned away, and whatever the peers send
- * arrives verbatim — the Worker reads nothing. Hibernation is the one thing this cannot show
- * (Miniflare does not model the sleep/wake billing), so it is argued in the code, not asserted.
+ * arrives verbatim — the Worker reads nothing. The abuse guards of #21 are covered too: the kill
+ * switch, the origin allow-list, the frame-size cap, the message rate limit, and the minimum room
+ * name length. Hibernation is the one thing this cannot show (Miniflare does not model the
+ * sleep/wake billing), so it is argued in the code, not asserted.
  *
  * Miniflare hands the script straight to workerd, which does not read TypeScript, so the worker is
  * type-stripped first. It has no runtime imports — the protocol import is type-only — so a
- * transform is enough; no bundler is needed. Startup is capped, so a broken runtime fails the run
- * instead of hanging it.
+ * transform is enough. Startup is capped, so a broken runtime fails the run instead of hanging it.
  */
 
 /** The undici socket `dispatchFetch` hands back: a `WebSocket` that must be `accept()`ed. */
@@ -45,26 +46,30 @@ async function disposeQuietly(instance: Miniflare | undefined): Promise<void> {
   }
 }
 
-before(async () => {
+async function startInstance(bindings: Record<string, string> = {}): Promise<Miniflare | undefined> {
   let instance: Miniflare | undefined
   try {
     const source = await readFile('worker/src/index.ts', 'utf8')
     const { code } = await transform(source, { loader: 'ts', format: 'esm', target: 'esnext' })
-
     instance = new Miniflare(
       convertV4MiniflareOptions({
         modules: true,
         script: code,
         compatibilityDate: '2025-11-01',
+        bindings,
         durableObjects: { ROOMS: { className: 'Room', useSQLite: true } }
       })
     )
     await withTimeout(instance.ready, STARTUP_TIMEOUT_MS)
-    mf = instance
+    return instance
   } catch {
     await disposeQuietly(instance)
-    mf = undefined
+    return undefined
   }
+}
+
+before(async () => {
+  mf = await startInstance()
 })
 
 after(async () => {
@@ -72,13 +77,21 @@ after(async () => {
 })
 
 let rooms = 0
+/** A high-entropy room name — the Worker requires at least 16 characters. */
 function roomUrl(): string {
   rooms += 1
-  return `http://localhost/room/test-${rooms}`
+  const id = `room${String(rooms).padStart(4, '0')}${'abcdefghijklmnopqrstuvwxyz'}`.slice(0, 24)
+  return `http://localhost/room/${id}`
 }
 
-async function connect(instance: Miniflare, url: string): Promise<RoomSocket> {
-  const response = await instance.dispatchFetch(url, { headers: { Upgrade: 'websocket' } })
+async function connect(
+  instance: Miniflare,
+  url: string,
+  headers: Record<string, string> = {}
+): Promise<RoomSocket> {
+  const response = await instance.dispatchFetch(url, {
+    headers: { Upgrade: 'websocket', ...headers }
+  })
   const socket = response.webSocket as RoomSocket | null
   if (!socket) throw new Error(`no websocket on a ${response.status} response`)
   socket.accept()
@@ -88,6 +101,12 @@ async function connect(instance: Miniflare, url: string): Promise<RoomSocket> {
 function nextMessage(socket: RoomSocket): Promise<string> {
   return new Promise((resolve) => {
     socket.addEventListener('message', (event) => resolve(String(event.data)), { once: true })
+  })
+}
+
+function nextClose(socket: RoomSocket): Promise<number> {
+  return new Promise((resolve) => {
+    socket.addEventListener('close', (event) => resolve((event as CloseEvent).code), { once: true })
   })
 }
 
@@ -143,12 +162,84 @@ test('a third peer is turned away', async (t) => {
   b.close()
 })
 
-test('a non-upgrade request is refused, and an unknown path is 404', async (t) => {
+test('a non-upgrade request is refused, an unknown path is 404, a short room name is 404', async (t) => {
   if (!mf) return t.skip('workerd is unavailable in this environment')
 
-  const plain = await mf.dispatchFetch(roomUrl())
-  assert.equal(plain.status, 426)
+  assert.equal((await mf.dispatchFetch(roomUrl())).status, 426)
+  assert.equal((await mf.dispatchFetch('http://localhost/nope')).status, 404)
+  // Room names must be high-entropy: a guessable one is not a room.
+  assert.equal(
+    (await mf.dispatchFetch('http://localhost/room/short', { headers: { Upgrade: 'websocket' } }))
+      .status,
+    404
+  )
+})
 
-  const missing = await mf.dispatchFetch('http://localhost/nope')
-  assert.equal(missing.status, 404)
+test('a frame larger than the cap closes the sender', async (t) => {
+  if (!mf) return t.skip('workerd is unavailable in this environment')
+
+  const url = roomUrl()
+  const a = await connect(mf, url)
+  const b = await connect(mf, url)
+  assert.ok(b)
+
+  const closed = nextClose(a)
+  try {
+    a.send('x'.repeat(70_000))
+  } catch {
+    // The socket may already be closing.
+  }
+  assert.equal(await closed, 1009)
+
+  b.close()
+})
+
+test('a message flood closes the sender', async (t) => {
+  if (!mf) return t.skip('workerd is unavailable in this environment')
+
+  const url = roomUrl()
+  const a = await connect(mf, url)
+  const b = await connect(mf, url)
+  assert.ok(b)
+
+  const closed = nextClose(a)
+  try {
+    for (let i = 0; i < 200; i += 1) a.send('tick')
+  } catch {
+    // The socket closes mid-flood; that is the point.
+  }
+  assert.equal(await closed, 1008)
+
+  b.close()
+})
+
+test('the relay can be switched off', async (t) => {
+  const instance = await startInstance({ RELAY_ENABLED: 'false' })
+  if (!instance) return t.skip('workerd is unavailable in this environment')
+  try {
+    const response = await instance.dispatchFetch(roomUrl(), { headers: { Upgrade: 'websocket' } })
+    assert.equal(response.status, 503)
+  } finally {
+    await disposeQuietly(instance)
+  }
+})
+
+test('a disallowed origin is refused, an allowed one is not', async (t) => {
+  const instance = await startInstance({ ALLOWED_ORIGINS: 'https://ok.example' })
+  if (!instance) return t.skip('workerd is unavailable in this environment')
+  try {
+    const denied = await instance.dispatchFetch(roomUrl(), {
+      headers: { Upgrade: 'websocket', Origin: 'https://evil.example' }
+    })
+    assert.equal(denied.status, 403)
+
+    const allowed = await instance.dispatchFetch(roomUrl(), {
+      headers: { Upgrade: 'websocket', Origin: 'https://ok.example' }
+    })
+    assert.equal(allowed.status, 101)
+    ;(allowed.webSocket as RoomSocket | null)?.accept()
+    ;(allowed.webSocket as RoomSocket | null)?.close()
+  } finally {
+    await disposeQuietly(instance)
+  }
 })

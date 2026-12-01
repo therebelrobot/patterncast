@@ -1,0 +1,95 @@
+# Running it
+
+What it costs, what keeps the bill small, and what to set **before** opening the app to other
+people. The reasoning behind the architecture is in [`research-webrtc.md`](research-webrtc.md);
+this is the operational side, and it exists because patterncast is meant to be reachable by
+strangers ([#21](https://github.com/therebelrobot/patterncast/issues/21)).
+
+## The model
+
+patterncast is **donate-only**. The code is open (Unlicense), so anyone can run their own; the
+public instance stays up on contributions, via **Buy Me a Coffee**. Nothing in the app needs an
+account or a payment — the support link is just a link out, which keeps it consistent with *no
+accounts, nothing stored*.
+
+That shapes the budget: the public instance must cost little enough that donations are a bonus, not
+a requirement. Which is exactly why **TURN is the one to cap** — it is the only line that grows
+with use, and a donate-only instance cannot absorb unbounded video relay.
+
+## What it costs
+
+Two Cloudflare products. Only one is really metered.
+
+| | Signalling (Worker + Durable Object) | TURN (media relay) |
+|---|---|---|
+| Billed on | requests, duration, storage | **GB outbound** |
+| Rate (Nov 2026) | $0.15 / M requests; $12.50 / M GB-s | **$0.05 / GB** |
+| In practice | near zero | the only line that can grow |
+
+Why signalling is near zero:
+
+- **Outgoing WebSocket messages are free**, and **incoming ones bill at 1/20 of a request**
+  ([Durable Objects pricing](https://developers.cloudflare.com/durable-objects/platform/pricing/)).
+- **Duration is billed only while a handler runs** — because the room uses the WebSocket
+  **Hibernation API**. An idle room costs nothing. (Calling `accept()` instead of `acceptWebSocket()`
+  would bill duration for the whole life of the connection. Don't.)
+- **No storage.** The room writes nothing, so the SQLite row billing does not apply.
+
+TURN is the one to watch: **$0.05/real-time GB outbound**, and it is free *only* when used with the
+Realtime SFU — which the design deliberately does not use, because the SFU routes all media through
+Cloudflare, the opposite of peer-to-peer ([`research-webrtc.md`](research-webrtc.md)). Media relays
+only when ICE cannot find a direct path; a 720p stream is ~1 Mbps ≈ 450 MB/hour ≈ **2.2¢/hour**
+when it does.
+
+For a donate-only instance, treat TURN as a **capped** resource — a monthly budget, with a graceful
+fall back to signalling-only (peer-to-peer, no relay) when it is spent, rather than an open tap.
+Self-hosters who want guaranteed relay can run their own TURN.
+
+## Safeguards in the code
+
+- **`RELAY_ENABLED`** — the bill kill switch. Set to `"false"` and the Worker refuses every upgrade
+  with `503`.
+- **`ALLOWED_ORIGINS`** — a comma-separated origin allow-list. A **soft, browser-only** filter: a
+  non-browser client sends no `Origin` and gets through. It stops other sites embedding the
+  endpoint, not a determined attacker.
+- **Frame-size cap** (64 KiB) — SDP and ICE are small; a larger frame closes the sender (`1009`).
+- **Message rate limit** (120 per 10 s per room) — a flood closes the sender (`1008`).
+- **Minimum room-name length** (16 chars) — rooms must be high-entropy, so they cannot be guessed
+  or squatted.
+
+## Before a public deploy — account checklist
+
+These are set in the Cloudflare dashboard, not in the repo:
+
+- [ ] **Workers Paid plan.** TURN needs it (it is free only with the SFU, which we do not use).
+- [ ] **Spending limits** on Workers and on Durable Objects
+      ([DO spend management](https://developers.cloudflare.com/durable-objects/platform/spend-management/)).
+- [ ] **Billing alerts**, so a spike emails before it is a surprise.
+- [ ] **`ALLOWED_ORIGINS`** set to the real deploy origin.
+- [ ] **Keep `RELAY_ENABLED`** as the emergency stop.
+
+## Deploy
+
+```
+npm run worker:deploy
+```
+
+or the manual workflow, [`.github/workflows/deploy-worker.yml`](../.github/workflows/deploy-worker.yml),
+which needs `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` as repository secrets.
+
+## Self-hosting
+
+The code is the whole product, and there is nothing to migrate — no accounts, no stored data:
+
+- **Client:** `npm run build` produces a static bundle in `dist/client` for any static host
+  (Cloudflare Pages, Netlify, S3, a Raspberry Pi). It is static; it has no server.
+- **Signalling:** `npm run worker:deploy` (or the manual workflow) deploys the Worker and its
+  Durable Objects.
+- **TURN:** optional. Run your own (for example coturn) if you want guaranteed relay, or leave it
+  out and rely on direct peer-to-peer.
+
+## Still open
+
+TURN credentials are [#6](https://github.com/therebelrobot/patterncast/issues/6)'s job. They must be
+minted **only** to a validated pairing, short-lived, capped per room, and refused while the kill
+switch is on — an open mint endpoint is an open relay billed per GB.
