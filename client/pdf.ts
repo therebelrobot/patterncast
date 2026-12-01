@@ -1,18 +1,23 @@
-import type { PDFDocumentProxy } from 'pdfjs-dist'
-import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
+import type { PDFDocumentProxy } from 'pdfjs-dist/legacy/build/pdf.mjs'
+import workerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url'
 import { extractOutline, type ExtractedPath, type Matrix } from './outline'
 
 /**
  * pdf.js lives behind a dynamic import: it is only needed once a PDF is opened, and the
  * worker is only fetched then. The document is read in the browser, so no pattern leaves the
  * device.
+ *
+ * **The legacy build, deliberately.** The modern build calls `Map.prototype.getOrInsertComputed`
+ * unguarded — a proposal no shipping engine has (not Node 24, not WebKit) — so opening a PDF
+ * throws `getOrInsertComputed is not a function` on the phone. The legacy build bundles the
+ * polyfills for exactly this; see `docs/dependencies.md`.
  */
 
-let pdfjsPromise: Promise<typeof import('pdfjs-dist')> | null = null
+let pdfjsPromise: Promise<typeof import('pdfjs-dist/legacy/build/pdf.mjs')> | null = null
 
-async function loadPdfjs(): Promise<typeof import('pdfjs-dist')> {
+async function loadPdfjs(): Promise<typeof import('pdfjs-dist/legacy/build/pdf.mjs')> {
   if (!pdfjsPromise) {
-    pdfjsPromise = import('pdfjs-dist').then((module) => {
+    pdfjsPromise = import('pdfjs-dist/legacy/build/pdf.mjs').then((module) => {
       module.GlobalWorkerOptions.workerSrc = workerUrl
       return module
     })

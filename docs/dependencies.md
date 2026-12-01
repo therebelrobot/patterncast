@@ -13,6 +13,16 @@ for the fiducial detector, and this is where that lives.
 | `pdfjs-dist` | ^6.5.438 | Apache-2.0 | Read pattern PDFs; extract line-only vector paths (#1) | scaffold |
 | `aruco-marker` | ^3.0.1 | MIT | Generate the ArUco fiducial printed on the sheet (#2) | 2026-11-30 |
 
+## pdfjs-dist: the legacy build (2026-12-01)
+
+The **modern** build (`build/pdf.mjs`) calls `Map.prototype.getOrInsertComputed` unguarded — a
+proposal method no shipping engine has yet (not Node 24, not WebKit) — so opening a PDF throws
+`getOrInsertComputed is not a function` on the phone ([#17](https://github.com/therebelrobot/patterncast/issues/17)).
+
+The **legacy** build (`legacy/build/`) bundles the core-js polyfills for exactly that — in both the
+main module and the worker — so [`client/pdf.ts`](../client/pdf.ts) imports from there. No extra
+dependency: the polyfill rides with the build already chosen.
+
 ## The fiducial detector is not a dependency
 
 [#3](https://github.com/therebelrobot/patterncast/issues/3) expected the detector to be a new
