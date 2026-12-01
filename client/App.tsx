@@ -1,16 +1,21 @@
 import { useState } from 'react'
 import { IngestScreen } from './screens/IngestScreen'
 import { CalibrationScreen } from './screens/CalibrationScreen'
+import { CameraScreen } from './screens/CameraScreen'
+import type { Pattern } from './pattern'
 
-type Tab = 'pattern' | 'calibrate'
+type Tab = 'pattern' | 'calibrate' | 'cast'
 
 const TABS: ReadonlyArray<{ id: Tab; label: string }> = [
   { id: 'pattern', label: 'Pattern' },
-  { id: 'calibrate', label: 'Calibrate' }
+  { id: 'calibrate', label: 'Calibrate' },
+  { id: 'cast', label: 'Cast' }
 ]
 
 export function App() {
   const [tab, setTab] = useState<Tab>('pattern')
+  // Held here so the pattern survives a trip through the calibration and cast steps.
+  const [pattern, setPattern] = useState<Pattern | null>(null)
 
   return (
     <main className="shell">
@@ -32,7 +37,9 @@ export function App() {
         ))}
       </nav>
 
-      {tab === 'pattern' ? <IngestScreen /> : <CalibrationScreen />}
+      {tab === 'pattern' && <IngestScreen pattern={pattern} onPattern={setPattern} />}
+      {tab === 'calibrate' && <CalibrationScreen />}
+      {tab === 'cast' && <CameraScreen pattern={pattern} />}
     </main>
   )
 }
