@@ -14,5 +14,5 @@
     "noUncheckedIndexedAccess": true,
     "types": ["vite/client", "node"]
   },
-  "include": ["client", "shared", "test", "vite.config.ts"]
+  "include": ["client", "shared", "test", "worker/test", "vite.config.ts"]
 }

@@ -15,7 +15,7 @@
     "prebuild": "node scripts/copy-pdfjs-assets.mjs",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.worker.json",
-    "test": "node --import tsx --test test/*.test.ts",
+    "test": "node --import tsx --test test/*.test.ts worker/test/*.test.ts",
     "tunnel": "node scripts/dev-tunnel.mjs --tunnel-only",
     "dev:tunnel": "node scripts/dev-tunnel.mjs",
     "worker:dev": "wrangler dev --config worker/wrangler.toml",
@@ -33,8 +33,14 @@
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
     "@vitejs/plugin-react": "6.3.0",
+    "esbuild": "^0.28.2",
+    "miniflare": "^5.20261129.0-beta",
     "tsx": "4.23.15",
     "typescript": "7.0.2",
-    "vite": "8.3.8"
+    "vite": "8.3.8",
+    "wrangler": "^4.170.0"
+  },
+  "overrides": {
+    "ws": "^8.23.1"
   }
 }
