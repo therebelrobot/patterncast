@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { captureFrame, startCamera, type CameraHandle } from '../camera'
+import { captureFrame, listCameras, startCamera, type CameraDevice } from '../camera'
 import { detectFiducial } from '../detect'
 import { NO_NUDGE, type Homography, type Nudge, type Point } from '../homography'
 import { overlayHomography, pixelsPerMillimetre, warpPaths } from '../overlay'
@@ -35,17 +35,21 @@ export function CameraScreen({ pattern }: { readonly pattern: Pattern | null }) 
   const [nudge, setNudge] = useState<Nudge>(NO_NUDGE)
   const [status, setStatus] = useState<Status>('starting')
   const [resolution, setResolution] = useState<number | null>(null)
+  const [devices, setDevices] = useState<readonly CameraDevice[]>([])
+  const [deviceId, setDeviceId] = useState<string | undefined>(undefined)
 
   useEffect(() => {
     nudgeRef.current = nudge
   }, [nudge])
 
-  // Start the camera, size the overlay to the video, and stop the stream on the way out.
+  // Start the chosen camera, size the overlay to the video, and stop the stream on the way out.
+  // Stopping only ends the tracks; the srcObject is cleared here and only if it is still ours, so
+  // a superseded start (React StrictMode mounts us twice) cannot blank the live stream.
   useEffect(() => {
     const video = videoRef.current
     if (!video) return
-    let handle: CameraHandle | null = null
     let cancelled = false
+    let current: MediaStream | null = null
 
     const onMetadata = (): void => {
       const overlay = overlayRef.current
@@ -56,23 +60,32 @@ export function CameraScreen({ pattern }: { readonly pattern: Pattern | null }) 
     }
     video.addEventListener('loadedmetadata', onMetadata)
 
-    startCamera(video)
-      .then((started) => {
+    startCamera(video, deviceId)
+      .then((handle) => {
         if (cancelled) {
-          started.stop()
-          return
+          handle.stop()
+          return undefined
         }
-        handle = started
+        current = handle.stream
         setStatus('no-marker')
+        return listCameras()
       })
-      .catch(() => setStatus('error'))
+      .then((cameras) => {
+        if (cameras && !cancelled) setDevices(cameras)
+      })
+      .catch(() => {
+        if (!cancelled) setStatus('error')
+      })
 
     return () => {
       cancelled = true
       video.removeEventListener('loadedmetadata', onMetadata)
-      handle?.stop()
+      if (current) {
+        for (const track of current.getTracks()) track.stop()
+        if (video.srcObject === current) video.srcObject = null
+      }
     }
-  }, [])
+  }, [deviceId])
 
   // Detection: read a downscaled frame, find the marker, keep its corners.
   useEffect(() => {
@@ -94,7 +107,7 @@ export function CameraScreen({ pattern }: { readonly pattern: Pattern | null }) 
       const found = detectFiducial(frame, FIDUCIAL_ID)
       if (!found) {
         cornersRef.current = null
-        setStatus((current) => (current === 'error' ? current : 'no-marker'))
+        setStatus((value) => (value === 'error' ? value : 'no-marker'))
         setResolution(null)
         return
       }
@@ -156,7 +169,7 @@ export function CameraScreen({ pattern }: { readonly pattern: Pattern | null }) 
   return (
     <section className="cast">
       <div className="stage">
-        <video ref={videoRef} className="camera" playsInline muted />
+        <video ref={videoRef} className="camera" autoPlay playsInline muted />
         <canvas ref={overlayRef} className="overlay" aria-hidden="true" />
         {status !== 'tracking' && (
           <p className="stage-status">
@@ -166,6 +179,23 @@ export function CameraScreen({ pattern }: { readonly pattern: Pattern | null }) 
           </p>
         )}
       </div>
+
+      {devices.length > 0 && (
+        <label className="camera-picker no-print">
+          <span>Camera</span>
+          <select
+            value={deviceId ?? ''}
+            onChange={(event) => setDeviceId(event.target.value === '' ? undefined : event.target.value)}
+          >
+            <option value="">Preferred (rear)</option>
+            {devices.map((device) => (
+              <option key={device.deviceId} value={device.deviceId}>
+                {device.label}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
 
       {!pattern && (
         <p className="note">
