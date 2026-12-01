@@ -12,21 +12,21 @@ for the fiducial detector, and this is where that lives.
 | `react-dom` | 19.3.1 | MIT | UI | scaffold |
 | `pdfjs-dist` | ^6.5.438 | Apache-2.0 | Read pattern PDFs; extract line-only vector paths (#1) | scaffold |
 | `aruco-marker` | ^3.0.1 | MIT | Generate the ArUco fiducial printed on the sheet (#2) | 2026-11-30 |
-| `js-aruco2` | ^2.0.0 | MIT | Detect the ArUco fiducial in a camera frame (#3) | 2026-12-01 |
 
-## js-aruco2 — 2026-12-01
+## The fiducial detector is not a dependency
 
-A JavaScript port of ArUco (the marker dictionary the sheet is printed with).
+[#3](https://github.com/therebelrobot/patterncast/issues/3) expected the detector to be a new
+dependency. It was tried — `js-aruco2` (MIT, zero runtime deps, no OSV advisories) — and removed
+on 2026-12-01:
 
-- **Licence:** MIT. Zero runtime dependencies. `npm audit` / [OSV](https://osv.dev) clean.
-- **Why it is here:** the sheet prints the classic 5×5 dictionary (`aruco-marker`, id `FIDUCIAL_ID`);
-  `js-aruco2`'s `ARUCO` dictionary detects exactly that, verified in `test/detect.test.ts`, so
-  generation and detection agree by construction rather than by luck.
-- **Supply-chain note:** a single published version (2.0.0, 2025-06-19) under one maintainer — a
-  thin footprint, which is why it is contained. Everything the app needs is behind
-  [`client/detect.ts`](../client/detect.ts); if the library is ever abandoned or replaced, only
-  that file changes.
-- **Build note:** the package exports through a top-level `this` (`this.AR = AR`, `this.CV = CV`),
-  which Node and esbuild resolve but Rolldown (Vite 8) does not — it rewrites `this` to
-  `undefined`. The `jsArucoCommonJs` plugin in [`vite.config.ts`](../vite.config.ts) appends the
-  ordinary CommonJS exports the modules meant to set, so the production build matches Node.
+- The package exports through a top-level `this` (`this.AR = AR`, `this.CV = CV`). Node and a
+  direct esbuild bundle resolve it, but **Vite's dev dependency optimizer rewrites `this` to
+  `undefined`**, so `(void 0).CV = CV` throws while the module evaluates and the whole app blanks.
+  A build-time shim did not cover the dev path.
+- We print exactly one marker, so a general ArUco implementation is more than the job needs.
+
+[`client/detect.ts`](../client/detect.ts) now does it directly, with no dependency: adaptive
+threshold, the largest dark quad, then a check that the quad really is our marker by unwarping it
+to the printed grid and comparing cells. That last step is also why the printed pattern and the
+detector cannot drift — both read `fiducialCells`.
+
