@@ -40,3 +40,21 @@ threshold, the largest dark quad, then a check that the quad really is our marke
 to the printed grid and comparing cells. That last step is also why the printed pattern and the
 detector cannot drift — both read `fiducialCells`.
 
+## Dev dependencies (2026-12-01)
+
+The Worker ([#5](https://github.com/therebelrobot/patterncast/issues/5)) added two, both dev-only —
+neither ships to a client:
+
+| Package | Version | Licence | Purpose |
+|---|---|---|---|
+| `wrangler` | ^4.170.0 | MIT OR Apache-2.0 | Run and deploy the signalling Worker |
+| `miniflare` | ^5.20261129.0-beta | MIT | Run the Worker against workerd in the tests |
+
+`miniflare`'s options moved to a `workers: [...]` shape in v5, so the test passes its flat,
+v4-style options through `convertV4MiniflareOptions`.
+
+An npm `overrides` entry pins `ws` to `^8.23.1`, clearing the one transitive advisory
+([GHSA-37g9-w4hg-h9qr](https://github.com/advisories/GHSA-37g9-w4hg-h9qr)) that `wrangler`/`miniflare`
+otherwise drag in; `npm audit` is clean.
+
+

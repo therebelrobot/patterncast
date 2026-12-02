@@ -12,8 +12,10 @@ Worker that relays opaque blobs for a minute and then gets out of the way.
 
 ## Status
 
-**Scaffold.** The shell renders and the signalling protocol is typed; nothing casts anything
-yet. The plan is in [`docs/v1-plan.md`](docs/v1-plan.md), and each item is an issue.
+**Phase 1 works; Phase 2 is starting.** Open a pattern, print a true-size calibration sheet, and
+cast it onto cloth at 1:1 through the camera — as a cutting guide, honest about its limits (#4).
+The two-device rig is underway: the signalling Worker (#5) is here, and pairing and the rig follow.
+The plan is in [`docs/v1-plan.md`](docs/v1-plan.md), and each item is an issue.
 
 ## How it is meant to work
 
@@ -47,8 +49,17 @@ npm test
 npm run build
 ```
 
-The signalling Worker lives in `worker/` and needs `wrangler` (not yet a dependency — added
-when the signalling work starts; see the plan).
+The signalling Worker lives in `worker/` (wrangler is installed):
+
+```
+npm run worker:dev       # run the Worker and its Durable Objects locally
+npm run worker:deploy    # deploy to a Cloudflare account
+```
+
+`npm test` runs the Worker's tests too, against the real runtime (workerd) through `miniflare`:
+two peers join a room and exchange frames, a third is turned away, and a non-JSON frame arrives
+verbatim. Deploys go through `.github/workflows/deploy-worker.yml` (manual — it needs
+`CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` as repository secrets).
 
 ### Testing on a phone
 

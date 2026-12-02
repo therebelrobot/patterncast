@@ -1,15 +1,18 @@
 /**
  * The vocabulary shared by the client and the signalling Worker.
  *
- * The Worker treats `signal.payload` as opaque: it forwards SDP and ICE candidates without
- * reading them. Authentication is not the Worker's job — it is the pairing ticket, checked
- * out of band by the two devices themselves.
+ * The Worker treats every frame as opaque: it forwards SDP and ICE candidates without reading
+ * them. `peer-joined` / `peer-left` carry no role — the Worker emits them from connection events
+ * and never reads a frame — so a peer's role travels in the relayed `hello` instead.
+ *
+ * Authentication is not the Worker's job — it is the pairing ticket, checked out of band by the
+ * two devices themselves.
  */
 
 /** One message on the room WebSocket. The server only ever looks at `type` and the room. */
 export type SignalMessage =
   | { type: 'hello'; room: string; role: Role; code: string }
-  | { type: 'peer-joined'; role: Role }
+  | { type: 'peer-joined' }
   | { type: 'peer-left' }
   | { type: 'signal'; payload: unknown }
   | { type: 'error'; reason: string }

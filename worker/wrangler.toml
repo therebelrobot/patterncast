@@ -11,3 +11,11 @@ class_name = "Room"
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["Room"]
+
+# Abuse and cost guards (#21). RELAY_ENABLED is the bill kill switch, read by the Worker; set
+# ALLOWED_ORIGINS to your deploy origin before going public (a soft, browser-only filter). The
+# account-level controls — Workers and Durable Objects spending limits, and billing alerts — are set
+# in the Cloudflare dashboard, not here.
+[vars]
+RELAY_ENABLED = "true"
+# ALLOWED_ORIGINS = "https://patterncast.example"
