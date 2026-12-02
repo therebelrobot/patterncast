@@ -31,7 +31,8 @@ body {
 .shell {
   max-width: 40rem;
   margin: 0 auto;
-  padding: max(2rem, env(safe-area-inset-top)) 1.25rem 3rem;
+  padding: max(2rem, env(safe-area-inset-top)) max(1.25rem, env(safe-area-inset-right))
+    max(3rem, env(safe-area-inset-bottom)) max(1.25rem, env(safe-area-inset-left));
 }
 
 h1 {
@@ -813,9 +814,34 @@ header p {
 }
 
 .footer p {
-  margin: 0;
+  margin: 0.75rem 0 0;
 }
 
 .footer a {
   color: inherit;
+}
+
+/* The link row. Each target is 44 px tall so a thumb can hit it at the cloth; the negative inline
+   margin keeps the first and last label flush with the text above while the padding still does the
+   touch work. */
+.social {
+  display: flex;
+  flex-wrap: wrap;
+  margin: 0 -0.75rem;
+}
+
+.social a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 0.75rem;
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+
+.social a:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: -2px;
+  border-radius: 0.3rem;
 }
