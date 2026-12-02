@@ -1,21 +1,48 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { IngestScreen } from './screens/IngestScreen'
 import { CalibrationScreen } from './screens/CalibrationScreen'
 import { CameraScreen } from './screens/CameraScreen'
+import { PairScreen } from './screens/PairScreen'
+import { parsePairLink } from '../shared/ticket'
+import type { PairingTicket } from '../shared/protocol'
 import type { Pattern } from './pattern'
 
-type Tab = 'pattern' | 'calibrate' | 'cast'
+type Tab = 'pattern' | 'calibrate' | 'cast' | 'pair'
 
 const TABS: ReadonlyArray<{ id: Tab; label: string }> = [
   { id: 'pattern', label: 'Pattern' },
   { id: 'calibrate', label: 'Calibrate' },
-  { id: 'cast', label: 'Cast' }
+  { id: 'cast', label: 'Cast' },
+  { id: 'pair', label: 'Pair' }
 ]
 
 export function App() {
-  const [tab, setTab] = useState<Tab>('pattern')
+  // A pairing link arrives as `#/pair?code=…&fp=…`; the app opens straight onto the Pair step.
+  const [pending, setPending] = useState<PairingTicket | null>(() =>
+    parsePairLink(window.location.href)
+  )
+  const [tab, setTab] = useState<Tab>(pending ? 'pair' : 'pattern')
   // Held here so the pattern survives a trip through the calibration and cast steps.
   const [pattern, setPattern] = useState<Pattern | null>(null)
+
+  const consumeTicket = (): void => {
+    setPending(null)
+    // The link has been used: a refresh should not try to pair again.
+    window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}`)
+  }
+
+  // A link pasted into an already-open tab changes only the fragment, so nothing remounts. Read it
+  // again on a hash change, which is also what the back button produces.
+  useEffect(() => {
+    const onHashChange = (): void => {
+      const next = parsePairLink(window.location.href)
+      if (!next) return
+      setPending(next)
+      setTab('pair')
+    }
+    window.addEventListener('hashchange', onHashChange)
+    return () => window.removeEventListener('hashchange', onHashChange)
+  }, [])
 
   return (
     <main className="shell">
@@ -40,6 +67,7 @@ export function App() {
       {tab === 'pattern' && <IngestScreen pattern={pattern} onPattern={setPattern} />}
       {tab === 'calibrate' && <CalibrationScreen />}
       {tab === 'cast' && <CameraScreen pattern={pattern} />}
+      {tab === 'pair' && <PairScreen ticket={pending} onTicketUsed={consumeTicket} />}
 
       <footer className="footer no-print">
         <p>

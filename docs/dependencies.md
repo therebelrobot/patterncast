@@ -12,6 +12,11 @@ for the fiducial detector, and this is where that lives.
 | `react-dom` | 19.3.1 | MIT | UI | scaffold |
 | `pdfjs-dist` | ^6.5.438 | Apache-2.0 | Read pattern PDFs; extract line-only vector paths (#1) | scaffold |
 | `aruco-marker` | ^3.0.1 | MIT | Generate the ArUco fiducial printed on the sheet (#2) | 2026-11-30 |
+| `uqr` | 0.1.3 | MIT | Draw the pairing QR (#6) — zero dependencies, no DOM | 2026-12-02 |
+
+`uqr` encodes the pairing link into a boolean matrix; [`client/qr.ts`](../client/qr.ts) turns that
+into one SVG path, so no third party's markup is injected and the quiet zone is ours to size. It
+was checked against the same bar as the detector: MIT, zero runtime dependencies, no advisories.
 
 ## pdfjs-dist: the legacy build (2026-12-01)
 

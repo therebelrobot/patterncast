@@ -28,12 +28,14 @@ Worker that relays opaque blobs for a minute and then gets out of the way.
 
 ## Status
 
-**Phase 1 works; Phase 2 is starting.** Open a pattern, print a true-size calibration sheet, and
-cast it onto cloth at 1:1 through the camera — as a cutting guide, honest about its limits
-([#4](https://github.com/therebelrobot/patterncast/issues/4)). The two-device rig is underway: the
-signalling Worker ([#5](https://github.com/therebelrobot/patterncast/issues/5)) is here, and
-pairing ([#6](https://github.com/therebelrobot/patterncast/issues/6)) and the rig
-([#7](https://github.com/therebelrobot/patterncast/issues/7)) follow. The plan is in
+**Phase 1 works, and Phase 2 is half here.** Open a pattern, print a true-size calibration sheet,
+and cast it onto cloth at 1:1 through the camera — as a cutting guide, honest about its limits
+([#4](https://github.com/therebelrobot/patterncast/issues/4)). The signalling Worker
+([#5](https://github.com/therebelrobot/patterncast/issues/5)) and pairing
+([#6](https://github.com/therebelrobot/patterncast/issues/6)) are done: two devices can join one
+room, authenticate each other out of band, and meet behind a code that expires. What is left is
+carrying the live view between them, the rig
+([#7](https://github.com/therebelrobot/patterncast/issues/7)). The plan is in
 [`docs/v1-plan.md`](docs/v1-plan.md), and each item is an issue.
 
 ## How it is meant to work
@@ -44,8 +46,11 @@ pairing ([#6](https://github.com/therebelrobot/patterncast/issues/6)) and the ri
    a printed ruler strip, so the camera can solve scale and a person can check 1:1 by hand.
 3. **Cast** — the camera reads the sheet, solves the pose, and overlays the line-only pattern
    on the cloth at true scale.
-4. **Pair** — a second device joins the room by scanning a QR/link that carries the room, a
-   code, and the rig's DTLS fingerprint.
+4. **Pair** — the rig shows a one-time code as a QR/link and as twelve characters. The handheld
+   scans or types it and lands in the same room, because the room is derived from the code. The
+   link also carries the rig's DTLS fingerprint, so the handheld can prove *which* peer it is
+   talking to — and a typed code falls back to comparing eight characters by eye. Either way the
+   signalling server never has to be trusted ([`docs/pairing.md`](docs/pairing.md)).
 5. **Stream** — WebRTC media, peer-to-peer where it can be, relayed only when it must be.
 
 ## Why it works this way
@@ -59,9 +64,9 @@ end-to-end encrypted by mandate, so the pairing code protects admission, not the
 
 | Path | What lives there |
 |---|---|
-| `client/` | the React + Vite app — ingest, calibrate, cast |
+| `client/` | the React + Vite app — ingest, calibrate, cast, pair |
 | `worker/` | the signalling Worker and its Durable Object (`Room`) |
-| `shared/` | the protocol types both sides agree on |
+| `shared/` | the protocol and the pairing ticket both sides derive from one code |
 | `brand/` | the mark, wordmark, lockups and icon set |
 | `docs/` | the plan, the research, operations, and the brand |
 | `scripts/` | build helpers — brand SVGs, pdf.js assets, the dev tunnel |
@@ -86,9 +91,18 @@ npm run worker:dev       # run the Worker and its Durable Objects locally
 npm run worker:deploy    # deploy to a Cloudflare account
 ```
 
+Pairing needs the client to know where that Worker is, so point it there at build time:
+
+```
+VITE_SIGNAL_URL=http://localhost:8787 npm run dev
+```
+
+With no `VITE_SIGNAL_URL`, everything except pairing works and the Pair step says so.
+
 `npm test` runs the Worker's tests too, against the real runtime (workerd) through `miniflare`:
-two peers join a room and exchange frames, a third is turned away, and a non-JSON frame arrives
-verbatim.
+two peers join a room and exchange frames, a third is turned away, a non-JSON frame arrives
+verbatim, a room has to be the derivation of the code presented with it, it pairs exactly once,
+and the TURN endpoint offers STUN alone until a key is configured.
 
 ### Testing on a phone
 
@@ -153,11 +167,11 @@ blobs and holds nothing that outlives a room.
 npm run worker:deploy
 ```
 
-The Worker is **`patterncast-signal`** ([`worker/wrangler.toml`](worker/wrangler.toml)). Its one
-route is `/room/<id>`, and its guards are the frame-size cap, the message rate limit and the
-minimum room-name length. Pairing ([#6](https://github.com/therebelrobot/patterncast/issues/6))
-and the rig ([#7](https://github.com/therebelrobot/patterncast/issues/7)) are still open, so the
-Worker is deployed and tested but the client does not join a room yet.
+The Worker is **`patterncast-signal`** ([`worker/wrangler.toml`](worker/wrangler.toml)). Its routes
+are `/room/<id>?code=<code>` and `/turn`; its guards are the frame-size cap, the message rate
+limit, the ten-minute pairing window, the two-peer cap and a room that must be the derivation of
+the code presented with it. The rig ([#7](https://github.com/therebelrobot/patterncast/issues/7))
+is still open, so a pair is established and authenticated but no media crosses yet.
 
 Prefer CI? [`.github/workflows/deploy-worker.yml`](.github/workflows/deploy-worker.yml) is manual
 and needs `CLOUDFLARE_API_TOKEN` (Workers Scripts:Edit) and `CLOUDFLARE_ACCOUNT_ID` as repository
@@ -186,8 +200,18 @@ Media is peer-to-peer by default. TURN is a **fallback** candidate ICE reaches f
 direct path fails — not a phase the connection leaves — and it is the one line that grows with use
 ($0.05/GB outbound). On a donate-only instance, cap it and fall back to signalling-only (P2P, no
 relay) when the budget is spent. If you want guaranteed relay, run your own, for example
-[coturn](https://github.com/coturn/coturn). Minting TURN credentials from the Worker is
-[#6](https://github.com/therebelrobot/patterncast/issues/6) and is not built yet.
+[coturn](https://github.com/coturn/coturn).
+
+The Worker mints short-lived credentials from a key that never reaches a client. Create a TURN key
+in the Cloudflare dashboard (Realtime → TURN Server), then set two Worker secrets:
+
+```
+npx wrangler secret put TURN_KEY_ID       --config worker/wrangler.toml
+npx wrangler secret put TURN_KEY_API_TOKEN --config worker/wrangler.toml
+```
+
+With neither set, `/turn` returns Cloudflare's STUN server and nothing else. `RELAY_ENABLED=false`
+turns credential minting off with the rest of the relay, which is the bill kill switch.
 
 ### What it costs
 
@@ -202,6 +226,7 @@ and the safeguards are in [`docs/operations.md`](docs/operations.md).
 |---|---|
 | [`docs/v1-plan.md`](docs/v1-plan.md) | what v1 is, in order, and the decisions behind it |
 | [`docs/research-webrtc.md`](docs/research-webrtc.md) | why the rig works this way, with sources |
+| [`docs/pairing.md`](docs/pairing.md) | the code, the fingerprint, the window, and what the Worker keeps |
 | [`docs/operations.md`](docs/operations.md) | cost, safeguards, and the account checklist |
 | [`docs/brand.md`](docs/brand.md) | the mark, its rules, and how to use it |
 | [`docs/dependencies.md`](docs/dependencies.md) | every dependency, its licence, and why it is there |

@@ -16,6 +16,11 @@ new_sqlite_classes = ["Room"]
 # ALLOWED_ORIGINS to your deploy origin before going public (a soft, browser-only filter). The
 # account-level controls — Workers and Durable Objects spending limits, and billing alerts — are set
 # in the Cloudflare dashboard, not here.
+#
+# TURN (#6) is optional and needs two *secrets*, not vars, so they never land in the repo:
+#   npx wrangler secret put TURN_KEY_ID        --config worker/wrangler.toml
+#   npx wrangler secret put TURN_KEY_API_TOKEN --config worker/wrangler.toml
+# With neither set, /turn answers with STUN only.
 [vars]
 RELAY_ENABLED = "true"
 # ALLOWED_ORIGINS = "https://patterncast.example"
