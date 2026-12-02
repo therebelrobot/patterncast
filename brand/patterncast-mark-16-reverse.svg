@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" role="img" focusable="false" style="color:#fbfaf7">
+  <title>patterncast</title>
+<title>patterncast</title>
+  <!--
+    The 16 px drawing — a redraw, not the 32-unit mark scaled down.
+
+    At 16 px the big drawing's cross arms close up: the four crosses fuse into a
+    hash and the mark stops reading at all. So the corner marks are drawn as
+    brackets here instead of crosses. Brackets are the other standard corner
+    registration mark (crop marks are L-shaped), they keep four separate marks
+    and the centre dot legible on a 16 px grid, and they are lighter in ink than
+    four crosses at that size.
+
+    Use at 16 px and below. Use patterncast-mark.svg above that.
+  -->
+  <g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M2.2 6.2V2.2H6.2" />
+    <path d="M9.8 2.2H13.8V6.2" />
+    <path d="M13.8 9.8V13.8H9.8" />
+    <path d="M6.2 13.8H2.2V9.8" />
+  </g>
+  <circle cx="8" cy="8" r="1.6" fill="currentColor" />
+</svg>
