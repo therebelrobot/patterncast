@@ -504,6 +504,206 @@ header p {
   align-self: flex-start;
 }
 
+/* --- pair --- */
+
+.pair {
+  margin-top: 1.5rem;
+}
+
+.pair-lead {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.pair-choice {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  margin-top: 1.25rem;
+}
+
+.pair .primary,
+.pair .secondary {
+  font: inherit;
+  /* A phone at the cloth: nothing smaller than a thumb. */
+  min-height: 2.75rem;
+  padding: 0.6rem 1.1rem;
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.pair .primary {
+  border: 1px solid var(--ink);
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.pair .secondary {
+  border: 1px solid var(--line);
+  background: transparent;
+  color: inherit;
+}
+
+.pair-ticket {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  align-items: center;
+  margin-top: 1rem;
+  padding: 1rem;
+  border: 1px solid var(--line);
+  border-radius: 0.6rem;
+  text-align: center;
+}
+
+/* A QR is scanned from paper-white, in either colour scheme. The padding is the quiet zone. */
+.qr {
+  width: min(62vw, 15rem);
+  padding: 0.75rem;
+  border-radius: 0.4rem;
+  background: #ffffff;
+}
+
+.qr svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.pair-code {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  margin: 0.5rem 0 0;
+}
+
+.pair-code-label {
+  color: var(--muted);
+  font-size: 0.8rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.pair-code strong {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 1.35rem;
+  letter-spacing: 0.08em;
+}
+
+.pair-fingerprint,
+.pair-expiry {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.pair-fingerprint strong {
+  color: var(--ink);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  letter-spacing: 0.06em;
+}
+
+.pair-link {
+  display: flex;
+  width: 100%;
+  gap: 0.5rem;
+  align-items: center;
+  margin-top: 0.25rem;
+}
+
+.pair-link input {
+  flex: 1;
+  min-width: 0;
+  font: inherit;
+  font-size: 0.8rem;
+  padding: 0.4rem 0.5rem;
+  border: 1px solid var(--line);
+  border-radius: 0.4rem;
+  background: transparent;
+  color: var(--muted);
+}
+
+.pair-state {
+  margin: 1rem 0 0;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: 0.6rem;
+  font-size: 0.9rem;
+}
+
+.pair-state.joined,
+.pair-state.verified {
+  border-color: #15803d;
+}
+
+.pair-state.failed,
+.pair-state.mismatch {
+  border-color: #b91c1c;
+}
+
+.pair-state.left,
+.pair-state.expired {
+  border-color: #b45309;
+}
+
+.pair-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: center;
+  margin-top: 1rem;
+}
+
+.pair-confirm {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.pair-compare {
+  margin: 0;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: 0.6rem;
+  text-align: center;
+}
+
+.pair-compare strong {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 1.6rem;
+  letter-spacing: 0.1em;
+}
+
+.pair-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin-top: 1rem;
+}
+
+.pair-form label {
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+
+.pair-form input {
+  font: inherit;
+  /* 16px minimum, or iOS Safari zooms the page on focus. */
+  font-size: 1.1rem;
+  letter-spacing: 0.06em;
+  padding: 0.6rem 0.7rem;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  background: transparent;
+  color: inherit;
+}
+
+.pair-form input::placeholder {
+  color: var(--muted);
+  letter-spacing: 0.06em;
+}
+
 /* --- footer --- */
 
 .footer {

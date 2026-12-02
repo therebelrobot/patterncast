@@ -90,6 +90,10 @@ The code is the whole product, and there is nothing to migrate — no accounts, 
 
 ## Still open
 
-TURN credentials are [#6](https://github.com/therebelrobot/patterncast/issues/6)'s job. They must be
-minted **only** to a validated pairing, short-lived, capped per room, and refused while the kill
-switch is on — an open mint endpoint is an open relay billed per GB.
+TURN credentials are minted by the Worker's `/turn` endpoint, from a key that never leaves its
+environment. They are short-lived (an hour), refused while the kill switch is on, and only reach a
+client after it has asked for them — an open mint endpoint would be an open relay billed per GB.
+What is still open is the **per-room cap**: the endpoint does not yet know which room is asking, so
+a caller can mint as often as it likes within the hour. That belongs with the rig
+([#7](https://github.com/therebelrobot/patterncast/issues/7)), where a pair is one identified
+session rather than a bare HTTP request.
