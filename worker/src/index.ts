@@ -1,5 +1,6 @@
 import type { SignalMessage } from '../../shared/protocol'
 import { TICKET_TTL_MS, deriveRoom } from '../../shared/ticket'
+import { closeFrame } from './close'
 import { MAX_PEERS, RECORD_KEY, admit } from './roomGate'
 import type { RoomRecord } from './roomGate'
 import { iceServers } from './turn'
@@ -140,7 +141,13 @@ export class Room {
         // Already gone; nothing to tell.
       }
     }
-    ws.close(code, reason)
+    // A peer that vanished arrives as 1006, which cannot be sent back; echoing it throws.
+    const frame = closeFrame(code, reason)
+    try {
+      ws.close(frame.code, frame.reason)
+    } catch {
+      // Already closed; the handshake is over either way.
+    }
   }
 
   async webSocketError(ws: WebSocket): Promise<void> {
