@@ -52,3 +52,16 @@ measurement on it wrong. Metric and A4 are offered everywhere, never as the defa
 
 A feature or fix starts with an issue, and the v1 plan's items are already filed as issues.
 PR bodies link and close them (`Closes #123`).
+
+## PR screenshots
+
+**Any PR that changes `client/` carries screenshots.** A UI change reviewed without a picture is a
+review failure, and "the tests pass" is not a substitute. This went wrong on 2026-12-02: three UI
+PRs (#16, #19, #25) merged or opened with no visual evidence at all.
+
+- Capture at a **mobile viewport (390×844)** — the phone at the cloth is the target — with
+  `playwright-cli`, and show **before and after** where a before exists.
+- Attach via an **asset branch** (`pr-assets/<ticket-or-branch>`): git plumbing, parentless, never
+  merged, embedded with commit-pinned `?raw=true` URLs. The full recipe is in the global `AGENTS.md`
+  under "PR screenshots".
+- **Open the image before you claim it.** A screenshot you have not looked at is not evidence.
