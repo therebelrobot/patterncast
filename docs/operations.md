@@ -8,9 +8,9 @@ strangers ([#21](https://github.com/therebelrobot/patterncast/issues/21)).
 ## The model
 
 patterncast is **donate-only**. The code is open (Unlicense), so anyone can run their own; the
-public instance stays up on contributions, via **Buy Me a Coffee**. Nothing in the app needs an
-account or a payment — the support link is just a link out, which keeps it consistent with *no
-accounts, nothing stored*.
+public instance stays up on contributions via **[Buy Me a Coffee](https://buymeacoffee.com/patterncastnet)**.
+Nothing in the app needs an account or a payment — the support link is just a link out, which keeps
+it consistent with *no accounts, nothing stored*.
 
 That shapes the budget: the public instance must cost little enough that donations are a bonus, not
 a requirement. Which is exactly why **TURN is the one to cap** — it is the only line that grows
