@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" focusable="false">
+  <title>patterncast</title>
+  <!-- Riso: the mark is burned into the field, not laid on top of it. -->
+  <defs>
+    <linearGradient id="avatar-field" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f8d2d8"/>
+      <stop offset="1" stop-color="#cfe2f4"/>
+    </linearGradient>
+  </defs>
+  <g style="isolation:isolate">
+    <rect width="512" height="512" fill="url(#avatar-field)"/>
+    <g transform="translate(51.2 51.2) scale(25.6000)" opacity="0.84" style="mix-blend-mode:color-burn;color:#2a2430">
+  <title>patterncast</title>
+    <!--
+      The 16 px drawing — a redraw, not the 32-unit mark scaled down.
+  
+      At 16 px the big drawing's cross arms close up: the four crosses fuse into a
+      hash and the mark stops reading at all. So the corner marks are drawn as
+      brackets here instead of crosses. Brackets are the other standard corner
+      registration mark (crop marks are L-shaped), they keep four separate marks
+      and the centre dot legible on a 16 px grid, and they are lighter in ink than
+      four crosses at that size.
+  
+      Use at 16 px and below. Use patterncast-mark.svg above that.
+    -->
+    <g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M2.2 6.2V2.2H6.2" />
+      <path d="M9.8 2.2H13.8V6.2" />
+      <path d="M13.8 9.8V13.8H9.8" />
+      <path d="M6.2 13.8H2.2V9.8" />
+    </g>
+    <circle cx="8" cy="8" r="1.6" fill="currentColor" />
+    </g>
+  </g>
+</svg>
