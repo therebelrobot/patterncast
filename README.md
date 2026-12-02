@@ -28,15 +28,16 @@ Worker that relays opaque blobs for a minute and then gets out of the way.
 
 ## Status
 
-**Phase 1 works, and Phase 2 is half here.** Open a pattern, print a true-size calibration sheet,
-and cast it onto cloth at 1:1 through the camera — as a cutting guide, honest about its limits
-([#4](https://github.com/therebelrobot/patterncast/issues/4)). The signalling Worker
-([#5](https://github.com/therebelrobot/patterncast/issues/5)) and pairing
-([#6](https://github.com/therebelrobot/patterncast/issues/6)) are done: two devices can join one
-room, authenticate each other out of band, and meet behind a code that expires. What is left is
-carrying the live view between them, the rig
-([#7](https://github.com/therebelrobot/patterncast/issues/7)). The plan is in
-[`docs/v1-plan.md`](docs/v1-plan.md), and each item is an issue.
+**v1 is here.** Open a pattern, print a true-size calibration sheet, and cast it onto cloth at 1:1
+through the camera — as a cutting guide, honest about its limits
+([#4](https://github.com/therebelrobot/patterncast/issues/4)). Two devices do it better: one holds
+the camera over the cloth, the other is in your hand with the live view and the overlay, paired over
+WebRTC and authenticated by fingerprint ([#6](https://github.com/therebelrobot/patterncast/issues/6),
+[#7](https://github.com/therebelrobot/patterncast/issues/7)). The plan is in
+[`docs/v1-plan.md`](docs/v1-plan.md), and each item was an issue.
+
+Not in v1: multi-viewer, any storage, and sending the pattern to the rig — the device in your hand
+is the one with the pattern on it.
 
 ## How it is meant to work
 
@@ -67,7 +68,7 @@ end-to-end encrypted by mandate, so the pairing code protects admission, not the
 | `client/` | the React + Vite app — ingest, calibrate, cast, pair |
 | `worker/` | the signalling Worker and its Durable Object (`Room`) |
 | `shared/` | the protocol and the pairing ticket both sides derive from one code |
-| `brand/` | the mark, wordmark, lockups and icon set |
+| `brand/` | the mark, wordmark, lockups, icon set and social avatar |
 | `docs/` | the plan, the research, operations, and the brand |
 | `scripts/` | build helpers — brand SVGs, pdf.js assets, the dev tunnel |
 | `test/` | unit tests, for the client and the Worker |

@@ -1,0 +1,430 @@
+import { useSyncExternalStore } from 'react'
+import type { PairingTicket, Role } from '../shared/protocol'
+import {
+  TICKET_TTL_MS,
+  buildPairLink,
+  generateCode,
+  normaliseCode,
+  sameFingerprint,
+  sdpMatchesFingerprint
+} from '../shared/ticket'
+import { SIGNAL_URL } from './config'
+import { generateIdentity, type Identity } from './identity'
+import { connectRoom, type RoomSession } from './room'
+import {
+  createLink,
+  fetchIceServers,
+  readEnvelope,
+  type PeerLink,
+  type Transport
+} from './rtc'
+import { openCamera, type CameraHandle } from './camera'
+
+/**
+ * The rig session, kept above the tabs.
+ *
+ * Pairing is not a screen: once two devices are connected, the connection has to survive a tap on
+ * the Cast tab, and the Cast tab has to be able to show the rig's stream. So the room, the peer
+ * connection and both streams live in one module-level store, and the screens read it through
+ * `useSession()`.
+ *
+ * This is the only stateful module in the client. It owns the socket, the media and the deadlines;
+ * everything it computes with (rooms, fingerprints, envelopes, transports) is a pure function
+ * elsewhere and tested there.
+ */
+
+export type SessionStatus =
+  | 'idle'
+  | 'opening'
+  | 'waiting'
+  | 'confirm'
+  | 'connecting'
+  | 'live'
+  | 'ended'
+  | 'failed'
+
+export interface SessionState {
+  readonly role: Role | null
+  readonly status: SessionStatus
+  readonly ticket: PairingTicket | null
+  readonly link: string | null
+  readonly expiresAt: number | null
+  readonly peerFingerprint: string | null
+  readonly verification: 'auto' | 'manual' | null
+  readonly local: MediaStream | null
+  readonly remote: MediaStream | null
+  readonly transport: Transport | null
+  readonly error: string | null
+}
+
+const INITIAL: SessionState = {
+  role: null,
+  status: 'idle',
+  ticket: null,
+  link: null,
+  expiresAt: null,
+  peerFingerprint: null,
+  verification: null,
+  local: null,
+  remote: null,
+  transport: null,
+  error: null
+}
+
+let state: SessionState = INITIAL
+const listeners = new Set<() => void>()
+
+function set(patch: Partial<SessionState>): void {
+  state = { ...state, ...patch }
+  for (const listener of listeners) listener()
+}
+
+export function subscribe(listener: () => void): () => void {
+  listeners.add(listener)
+  return () => listeners.delete(listener)
+}
+
+export function getSession(): SessionState {
+  return state
+}
+
+export function useSession(): SessionState {
+  return useSyncExternalStore(subscribe, getSession, getSession)
+}
+
+// --- the runtime behind the state ---------------------------------------
+
+/** How long a pair may take to produce a connected peer connection before giving up. */
+const CONNECT_DEADLINE_MS = 25_000
+
+let identity: Identity | null = null
+let room: RoomSession | null = null
+let link: PeerLink | null = null
+let camera: CameraHandle | null = null
+let expiryTimer: number | undefined
+let deadlineTimer: number | undefined
+let reconnectTimer: number | undefined
+
+/** The rig's offer, kept if it lands before the person has confirmed a typed code. */
+let pendingOffer: string | null = null
+
+/** What the SDP must be signed with: the ticket's fingerprint, or the one the person confirmed. */
+let expected: string | null = null
+
+async function getIdentity(): Promise<Identity> {
+  // Cleared by `teardown`, so every pairing gets its own key rather than reusing one across rooms.
+  identity ??= await generateIdentity()
+  return identity
+}
+
+function baseUrl(): string {
+  return `${window.location.origin}${window.location.pathname}`
+}
+
+function messageOf(cause: unknown): string {
+  return cause instanceof Error ? cause.message : 'Something went wrong.'
+}
+
+function fail(message: string): void {
+  teardown()
+  set({ status: 'failed', error: message, remote: null, local: null })
+}
+
+function clearTimers(): void {
+  if (expiryTimer !== undefined) window.clearTimeout(expiryTimer)
+  if (deadlineTimer !== undefined) window.clearTimeout(deadlineTimer)
+  if (reconnectTimer !== undefined) window.clearTimeout(reconnectTimer)
+  expiryTimer = undefined
+  deadlineTimer = undefined
+  reconnectTimer = undefined
+}
+
+/** Closes everything and returns to a blank session. Safe to call at any point. */
+export function stop(): void {
+  teardown()
+  set({ ...INITIAL })
+}
+
+function teardown(): void {
+  clearTimers()
+  link?.close()
+  link = null
+  room?.close()
+  room = null
+  camera?.stop()
+  camera = null
+  pendingOffer = null
+  expected = null
+  identity = null
+}
+
+function startDeadline(): void {
+  if (deadlineTimer !== undefined) window.clearTimeout(deadlineTimer)
+  deadlineTimer = window.setTimeout(() => {
+    if (state.status !== 'connecting') return
+    fail('The two devices could not reach each other. Use this device alone, or try pairing again.')
+  }, CONNECT_DEADLINE_MS)
+}
+
+function armExpiry(): void {
+  if (expiryTimer !== undefined) window.clearTimeout(expiryTimer)
+  expiryTimer = window.setTimeout(() => {
+    if (state.status !== 'waiting') return
+    teardown()
+    set({ status: 'ended', error: 'That code expired. Start a new one.' })
+  }, TICKET_TTL_MS)
+}
+
+/** Rig: open the camera, mint a ticket, and wait for a handheld. */
+export async function startRig(): Promise<void> {
+  stop()
+  if (!SIGNAL_URL) {
+    set({ status: 'failed', error: 'Pairing needs a signalling server. Set VITE_SIGNAL_URL.' })
+    return
+  }
+
+  set({ role: 'rig', status: 'opening', error: null })
+  try {
+    const id = await getIdentity()
+    // Camera first: a rig with no camera can never show the cloth, so fail before offering a code.
+    camera = await openCamera({ width: 1280, height: 720 })
+    set({ local: camera.stream })
+
+    const ticket: PairingTicket = { code: generateCode(), fingerprint: id.fingerprint }
+    set({
+      ticket,
+      link: buildPairLink(baseUrl(), ticket),
+      expiresAt: Date.now() + TICKET_TTL_MS
+    })
+
+    room = await connectRoom({
+      signalUrl: SIGNAL_URL,
+      code: ticket.code,
+      role: 'rig',
+      fingerprint: id.fingerprint,
+      onPeer: (event) => {
+        if (event === 'left' && state.status === 'live') {
+          set({ status: 'ended', error: 'The handheld left.' })
+        }
+      },
+      onHello: (hello) => {
+        if (hello.role !== 'handheld') return
+        set({ peerFingerprint: hello.fingerprint })
+        void offerToPeer()
+      },
+      onSignal: (payload) => void handleSignal(payload),
+      onClosed: (reason) => {
+        if (state.status === 'waiting') fail(reason)
+      }
+    })
+
+    set({ status: 'waiting' })
+    armExpiry()
+  } catch (cause) {
+    fail(messageOf(cause))
+  }
+}
+
+async function offerToPeer(): Promise<void> {
+  if (link || !camera) return
+  try {
+    const id = await getIdentity()
+    const iceServers = await fetchIceServers(SIGNAL_URL)
+    link = createLink({
+      role: 'rig',
+      identity: id,
+      iceServers,
+      send: (payload) => room?.send({ type: 'signal', payload }),
+      onRemoteStream: () => undefined,
+      onConnectionState: handleConnectionState,
+      onTransport: (transport) => set({ transport })
+    })
+    set({ status: 'connecting' })
+    startDeadline()
+    await link.offer(camera.stream)
+  } catch (cause) {
+    fail(messageOf(cause))
+  }
+}
+
+/** Handheld: join the room a code names, with or without a fingerprint from a link. */
+export async function joinWithCode(code: string): Promise<void> {
+  const cleaned = normaliseCode(code)
+  if (!cleaned) {
+    set({ role: 'handheld', status: 'failed', error: 'A code is twelve characters.' })
+    return
+  }
+  await join({ code: cleaned, fingerprint: null })
+}
+
+/** Handheld: join from a link, which carries the rig's fingerprint and verifies it automatically. */
+export async function joinWithTicket(ticket: PairingTicket): Promise<void> {
+  await join({ code: ticket.code, fingerprint: ticket.fingerprint })
+}
+
+async function join(input: { code: string; fingerprint: string | null }): Promise<void> {
+  stop()
+  if (!SIGNAL_URL) {
+    set({ status: 'failed', error: 'Pairing needs a signalling server. Set VITE_SIGNAL_URL.' })
+    return
+  }
+
+  expected = input.fingerprint
+  set({
+    role: 'handheld',
+    status: 'waiting',
+    ticket: { code: input.code, fingerprint: input.fingerprint ?? '' },
+    verification: input.fingerprint ? 'auto' : 'manual',
+    error: null
+  })
+
+  try {
+    const id = await getIdentity()
+    room = await connectRoom({
+      signalUrl: SIGNAL_URL,
+      code: input.code,
+      role: 'handheld',
+      fingerprint: id.fingerprint,
+      onPeer: (event) => {
+        if (event === 'left' && state.status === 'live') {
+          set({ status: 'ended', error: 'The rig left. Pair again to reconnect.' })
+        }
+      },
+      onHello: (hello) => handleHello(hello.fingerprint, hello.role),
+      onSignal: (payload) => void handleSignal(payload),
+      onClosed: (reason) => {
+        if (state.status === 'waiting' || state.status === 'connecting') fail(reason)
+      }
+    })
+  } catch (cause) {
+    fail(messageOf(cause))
+  }
+}
+
+function handleHello(fingerprint: string, role: Role): void {
+  if (role !== 'rig') {
+    fail('That device says it is a handheld too, not the rig. Nothing was connected.')
+    return
+  }
+  set({ peerFingerprint: fingerprint })
+
+  if (!expected) {
+    // A typed code cannot carry 32 bytes: the person decides, from the short fingerprint.
+    set({ status: 'confirm' })
+    return
+  }
+  if (!sameFingerprint(fingerprint, expected)) {
+    fail('That is not the rig the link came from. Nothing was connected.')
+    return
+  }
+  // Verified. The offer may already be waiting.
+  if (pendingOffer) void answerOffer(pendingOffer)
+  else set({ status: 'connecting' })
+}
+
+/** Handheld: the person confirmed the short fingerprint by eye. */
+export function confirmPeer(): void {
+  if (state.status !== 'confirm' || !state.peerFingerprint) return
+  expected = state.peerFingerprint
+  set({ verification: 'manual' })
+  if (pendingOffer) void answerOffer(pendingOffer)
+  else set({ status: 'connecting' })
+}
+
+/** Handheld: the person said that is not the rig. */
+export function rejectPeer(): void {
+  teardown()
+  set({ status: 'failed', error: 'Stopped. If that was not the rig, do not use that code again.' })
+}
+
+async function handleSignal(payload: unknown): Promise<void> {
+  const envelope = readEnvelope(payload)
+  if (!envelope) return
+
+  if (state.role === 'handheld') {
+    switch (envelope.kind) {
+      case 'offer':
+        if (!expected) {
+          // Parked until the person confirms; `confirmPeer` re-checks it against the same value.
+          pendingOffer = envelope.sdp
+          return
+        }
+        await answerOffer(envelope.sdp)
+        return
+      case 'candidate':
+        await link?.candidate(envelope.candidate)
+        return
+      case 'answer':
+        return
+    }
+  }
+
+  if (state.role === 'rig') {
+    switch (envelope.kind) {
+      case 'answer':
+        await link?.acceptAnswer(envelope.sdp)
+        return
+      case 'candidate':
+        await link?.candidate(envelope.candidate)
+        return
+      case 'offer':
+        return
+    }
+  }
+}
+
+async function answerOffer(sdp: string): Promise<void> {
+  if (!expected) return
+  // The real check: the SDP must be signed with the key the ticket (or the person) vouched for.
+  if (!sdpMatchesFingerprint(sdp, expected)) {
+    fail('The rig\u2019s connection is signed with a different key. Nothing was connected.')
+    return
+  }
+  if (link) return
+
+  pendingOffer = null
+  try {
+    const id = await getIdentity()
+    const iceServers = await fetchIceServers(SIGNAL_URL)
+    link = createLink({
+      role: 'handheld',
+      identity: id,
+      iceServers,
+      send: (payload) => room?.send({ type: 'signal', payload }),
+      onRemoteStream: (stream) => set({ remote: stream }),
+      onConnectionState: handleConnectionState,
+      onTransport: (transport) => set({ transport })
+    })
+    set({ status: 'connecting' })
+    startDeadline()
+    await link.answer(sdp)
+  } catch (cause) {
+    fail(messageOf(cause))
+  }
+}
+
+function handleConnectionState(connection: RTCPeerConnectionState): void {
+  if (connection === 'connected') {
+    clearTimers()
+    set({ status: 'live', error: null })
+    return
+  }
+  // `disconnected` is often a blip that recovers; give it a few seconds before saying it is over,
+  // but never leave the last frame on screen pretending to be live.
+  if (connection === 'disconnected') {
+    if (reconnectTimer === undefined) {
+      reconnectTimer = window.setTimeout(() => {
+        reconnectTimer = undefined
+        if (state.status === 'live' || state.status === 'connecting') {
+          fail('The connection dropped. Pair again, or use this device alone.')
+        }
+      }, 5_000)
+    }
+    return
+  }
+  if (connection === 'failed' || connection === 'closed') {
+    if (state.status === 'live' || state.status === 'connecting') {
+      fail('The connection dropped. Pair again, or use this device alone.')
+    }
+  }
+}

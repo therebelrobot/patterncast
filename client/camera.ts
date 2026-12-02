@@ -3,22 +3,30 @@ import type { Frame } from './detect'
 /**
  * The camera, kept on the device.
  *
- * A live stream from a chosen camera feeds a `<video>`; the overlay is a canvas drawn over it. No
- * frame is sent anywhere — there is no upload path in this module or the one that uses it.
+ * A live stream is opened here and handed to a `<video>` by the stage that renders it. This module
+ * only acquires and releases tracks: it does not know whether the picture is being shown locally
+ * (single-device cast) or sent to another device (the rig), and it has no upload path of its own.
  *
  * `getUserMedia` needs a secure context, which is why the dev server is reached through a tunnel
- * (`docs`/README) rather than a bare LAN IP.
+ * (README) rather than a bare LAN IP.
  */
 
 export interface CameraHandle {
   readonly stream: MediaStream
-  /** Stop this stream's tracks. It does **not** detach the video — the caller owns `srcObject`. */
+  /** Stop this stream's tracks. It does **not** detach any video — the caller owns `srcObject`. */
   stop: () => void
 }
 
 export interface CameraDevice {
   readonly deviceId: string
   readonly label: string
+}
+
+export interface CameraOptions {
+  readonly deviceId?: string
+  /** Ideal capture size. The local cast wants detail; the rig sends it over a link, so it wants less. */
+  readonly width?: number
+  readonly height?: number
 }
 
 /** The cameras the browser will offer. Labels are only populated after permission is granted. */
@@ -33,27 +41,19 @@ export async function listCameras(): Promise<CameraDevice[]> {
 }
 
 /**
- * Start a camera into `video`, and return a handle to stop it.
+ * Open a camera and return a handle to stop it.
  *
- * With no `deviceId`, the rear camera is preferred; with one, that exact camera is used. The
- * caller is responsible for clearing `video.srcObject` — stopping the handle only ends the tracks,
- * so a superseded start cannot blank a newer stream (which is exactly what a React StrictMode
- * double-mount used to do).
+ * With no `deviceId`, the rear camera is preferred; with one, that exact camera is used. The caller
+ * attaches `stream` to a video and stops the handle when it is done.
  */
-export async function startCamera(video: HTMLVideoElement, deviceId?: string): Promise<CameraHandle> {
-  const videoConstraints: MediaTrackConstraints = deviceId
-    ? { deviceId: { exact: deviceId }, width: { ideal: 1920 }, height: { ideal: 1080 } }
-    : { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } }
+export async function openCamera(options: CameraOptions = {}): Promise<CameraHandle> {
+  const width = options.width ?? 1920
+  const height = options.height ?? 1080
+  const videoConstraints: MediaTrackConstraints = options.deviceId
+    ? { deviceId: { exact: options.deviceId }, width: { ideal: width }, height: { ideal: height } }
+    : { facingMode: { ideal: 'environment' }, width: { ideal: width }, height: { ideal: height } }
 
   const stream = await navigator.mediaDevices.getUserMedia({ video: videoConstraints, audio: false })
-
-  video.srcObject = stream
-  video.muted = true
-  // iOS needs these at the element level, or the stream shows a black frame.
-  video.setAttribute('playsinline', 'true')
-  video.setAttribute('webkit-playsinline', 'true')
-  video.setAttribute('autoplay', 'true')
-  await video.play().catch(() => undefined)
 
   return {
     stream,

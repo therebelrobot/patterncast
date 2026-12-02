@@ -66,8 +66,14 @@ export function App() {
 
       {tab === 'pattern' && <IngestScreen pattern={pattern} onPattern={setPattern} />}
       {tab === 'calibrate' && <CalibrationScreen />}
-      {tab === 'cast' && <CameraScreen pattern={pattern} />}
-      {tab === 'pair' && <PairScreen ticket={pending} onTicketUsed={consumeTicket} />}
+      {tab === 'cast' && <CameraScreen pattern={pattern} onPair={() => setTab('pair')} />}
+      {tab === 'pair' && (
+        <PairScreen
+          ticket={pending}
+          onTicketUsed={consumeTicket}
+          onOpenCast={() => setTab('cast')}
+        />
+      )}
 
       <footer className="footer no-print">
         <p>
