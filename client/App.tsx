@@ -3,6 +3,7 @@ import { IngestScreen } from './screens/IngestScreen'
 import { CalibrationScreen } from './screens/CalibrationScreen'
 import { CameraScreen } from './screens/CameraScreen'
 import { PairScreen } from './screens/PairScreen'
+import { SOCIAL_LINKS } from './social'
 import { parsePairLink } from '../shared/ticket'
 import type { PairingTicket } from '../shared/protocol'
 import type { Pattern } from './pattern'
@@ -76,6 +77,13 @@ export function App() {
       )}
 
       <footer className="footer no-print">
+        <nav className="social" aria-label="patterncast elsewhere">
+          {SOCIAL_LINKS.map((link) => (
+            <a key={link.href} href={link.href} target="_blank" rel="noopener noreferrer">
+              {link.label}
+            </a>
+          ))}
+        </nav>
         <p>
           Free to use — no account, nothing stored.{' '}
           <a
