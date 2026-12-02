@@ -93,7 +93,17 @@ The code is the whole product, and there is nothing to migrate — no accounts, 
 TURN credentials are minted by the Worker's `/turn` endpoint, from a key that never leaves its
 environment. They are short-lived (an hour), refused while the kill switch is on, and only reach a
 client after it has asked for them — an open mint endpoint would be an open relay billed per GB.
-What is still open is the **per-room cap**: the endpoint does not yet know which room is asking, so
-a caller can mint as often as it likes within the hour. That belongs with the rig
-([#7](https://github.com/therebelrobot/patterncast/issues/7)), where a pair is one identified
-session rather than a bare HTTP request.
+
+Two things are not closed:
+
+- **The cap is per caller, not per pairing**
+  ([#33](https://github.com/therebelrobot/patterncast/issues/33)). The endpoint does not know which
+  room is asking, so a caller can mint again within the hour. That wants the pairing to be an
+  identified session at the mint, not a bare HTTP request.
+- **The relay path has never carried a frame**
+  ([#34](https://github.com/therebelrobot/patterncast/issues/34)). Every recorded run has been
+  direct (`host`/`prflx`). The code and the *Relayed through TURN* label exist; the fallback is
+  unexercised for real.
+
+The full list of what v1 leaves behind — including the unautomated media test and marker-only
+accuracy — is in [`v1-plan.md`](v1-plan.md#what-v1-leaves-open).

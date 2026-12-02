@@ -129,3 +129,47 @@ The reasoning, with sources, is in [`research-webrtc.md`](research-webrtc.md).
   is wrong.
 - **boltbook integration in this repo.** The "export to patterncast" action lives in boltbook
   and hands a stored PDF over; patterncast accepts a PDF directly and does not depend on it.
+- **Sending the pattern to the rig.** The rig needs a camera and a peer connection; the device in
+  your hand is the one with the pattern on it. Shipping the PDF over the data channel would mean
+  the rig holding a copy of the pattern, which is a storage question this version does not open.
+
+---
+
+## What v1 leaves open
+
+v1 shipped, and these are the things it deliberately or unavoidably left behind. Each is an issue;
+this list exists so none of them survives only in a pull request description.
+
+**Safety and cost**
+
+- [#33](https://github.com/therebelrobot/patterncast/issues/33) — **TURN credentials are capped per
+  caller, not per pairing.** `/turn` mints an hour-long credential from a key in the Worker, but has
+  no room identity to count against, so a caller can mint repeatedly. That is an open relay billed
+  per GB, and it is the one cost line that grows with use. Sized alongside
+  [#21](https://github.com/therebelrobot/patterncast/issues/21).
+- [#34](https://github.com/therebelrobot/patterncast/issues/34) — **The relay path is unproven.**
+  The two-device run was direct (`host`/`prflx`); no frame has ever crossed TURN. The code and the
+  *Relayed through TURN* label exist, and the fallback has never been exercised for real.
+
+**Evidence**
+
+- [#35](https://github.com/therebelrobot/patterncast/issues/35) — **The media path has no automated
+  test.** It was proved once with a throwaway two-tab script and a synthetic camera. Nothing in the
+  suite touches `RTCPeerConnection`, so a regression there would pass CI.
+
+**Accuracy**
+
+- [#36](https://github.com/therebelrobot/patterncast/issues/36) — **Error is only measured at the
+  marker.** The quoted ±1 mm is a figure at the fiducial; the cutting happens elsewhere on the
+  sheet, where the number is extrapolated rather than measured. Multi-point calibration is the
+  honest next step.
+
+**Smaller, and deliberate**
+
+- **No in-app QR scanner.** The system camera opens the link, which is the whole carrier. Recorded
+  in [`pairing.md`](pairing.md).
+- **No persistent rig identity.** A certificate and a pairing per session; trust is not remembered
+  across sessions. Also in [`pairing.md`](pairing.md).
+- **No line-thickness control.** The overlay width follows the display. Tracked as
+  [#18](https://github.com/therebelrobot/patterncast/issues/18).
+

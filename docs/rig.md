@@ -77,3 +77,8 @@ when nothing else works.
 - **Stereo or depth.** One camera, one flat plane; the flat-surface caveat from #4 still stands.
 - **Sending the pattern to the rig.** See above.
 - **Recording.** Nothing is stored, on either device.
+- **A proven relay, and a test for the media path.** Every recorded run of the rig has been direct;
+  TURN has never carried a frame ([#34](https://github.com/therebelrobot/patterncast/issues/34)),
+  and nothing in the suite touches `RTCPeerConnection`
+  ([#35](https://github.com/therebelrobot/patterncast/issues/35)). The full list is in
+  [`v1-plan.md`](v1-plan.md#what-v1-leaves-open).

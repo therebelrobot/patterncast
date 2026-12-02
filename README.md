@@ -37,7 +37,9 @@ WebRTC and authenticated by fingerprint ([#6](https://github.com/therebelrobot/p
 [`docs/v1-plan.md`](docs/v1-plan.md), and each item was an issue.
 
 Not in v1: multi-viewer, any storage, and sending the pattern to the rig — the device in your hand
-is the one with the pattern on it.
+is the one with the pattern on it. What v1 leaves open, and why, is
+[in the plan](docs/v1-plan.md#what-v1-leaves-open) — each item is a `left-undone` issue, not a
+sentence in a closed pull request.
 
 ## How it is meant to work
 

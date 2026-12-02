@@ -120,6 +120,10 @@ with STUN — a direct or server-reflexive path is the normal case, and TURN is 
 ICE nominates only when direct fails. The endpoint is behind the same `RELAY_ENABLED` kill switch as
 the room, so switching the relay off switches the whole bill off.
 
+Unset variables are not the only gap: `/turn` has no room identity, so it cannot cap a caller
+([#33](https://github.com/therebelrobot/patterncast/issues/33)), and no run has yet proved that
+relayed credentials work end to end ([#34](https://github.com/therebelrobot/patterncast/issues/34)).
+
 ## Not done here
 
 - **In-app QR scanning.** Deliberate; see above.
