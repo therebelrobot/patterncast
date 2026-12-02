@@ -1,21 +1,25 @@
 import { test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFile } from 'node:fs/promises'
-import { transform } from 'esbuild'
+import { build } from 'esbuild'
 import { Miniflare, convertV4MiniflareOptions } from 'miniflare'
+import { deriveRoom, generateCode } from '../../shared/ticket'
 
 /**
  * The signalling Worker, run for real against workerd through Miniflare.
  *
  * Two peers reach a room and exchange frames, a third is turned away, and whatever the peers send
- * arrives verbatim — the Worker reads nothing. The abuse guards of #21 are covered too: the kill
- * switch, the origin allow-list, the frame-size cap, the message rate limit, and the minimum room
- * name length. Hibernation is the one thing this cannot show (Miniflare does not model the
- * sleep/wake billing), so it is argued in the code, not asserted.
+ * arrives verbatim — the Worker reads nothing. Admission is covered too: a room must be the
+ * derivation of the code presented with it, it pairs exactly once, and the abuse guards of #21
+ * (kill switch, origin allow-list, frame cap, rate limit) still hold. The TURN endpoint is checked
+ * in its unconfigured state; the window *expiry* is a clock rule, tested in `roomGate.test.ts`
+ * rather than by waiting ten minutes.
+ *
+ * Hibernation is the one thing this cannot show (Miniflare does not model the sleep/wake billing),
+ * so it is argued in the code, not asserted.
  *
  * Miniflare hands the script straight to workerd, which does not read TypeScript, so the worker is
- * type-stripped first. It has no runtime imports — the protocol import is type-only — so a
- * transform is enough. Startup is capped, so a broken runtime fails the run instead of hanging it.
+ * type-stripped and bundled first: it now imports the code derivation at runtime. Startup is
+ * capped, so a broken runtime fails the run instead of hanging it.
  */
 
 /** The undici socket `dispatchFetch` hands back: a `WebSocket` that must be `accept()`ed. */
@@ -49,8 +53,18 @@ async function disposeQuietly(instance: Miniflare | undefined): Promise<void> {
 async function startInstance(bindings: Record<string, string> = {}): Promise<Miniflare | undefined> {
   let instance: Miniflare | undefined
   try {
-    const source = await readFile('worker/src/index.ts', 'utf8')
-    const { code } = await transform(source, { loader: 'ts', format: 'esm', target: 'esnext' })
+    // workerd does not read TypeScript, and the worker now imports the code derivation at runtime,
+    // so it is bundled rather than merely stripped.
+    const built = await build({
+      entryPoints: ['worker/src/index.ts'],
+      bundle: true,
+      write: false,
+      format: 'esm',
+      target: 'esnext',
+      platform: 'neutral'
+    })
+    const code = built.outputFiles?.[0]?.text
+    if (!code) throw new Error('esbuild produced no bundle')
     instance = new Miniflare(
       convertV4MiniflareOptions({
         modules: true,
@@ -76,12 +90,12 @@ after(async () => {
   await disposeQuietly(mf)
 })
 
-let rooms = 0
-/** A high-entropy room name — the Worker requires at least 16 characters. */
-function roomUrl(): string {
-  rooms += 1
-  const id = `room${String(rooms).padStart(4, '0')}${'abcdefghijklmnopqrstuvwxyz'}`.slice(0, 24)
-  return `http://localhost/room/${id}`
+/** A fresh room: the code and the room it names. The Worker will only accept the two together. */
+async function newRoom(): Promise<{ url: string; code: string }> {
+  const code = generateCode()
+  const room = await deriveRoom(code)
+  assert.ok(room)
+  return { url: `http://localhost/room/${room}?code=${code}`, code }
 }
 
 async function connect(
@@ -113,12 +127,12 @@ function nextClose(socket: RoomSocket): Promise<number> {
 test('two peers join a room and exchange a frame', async (t) => {
   if (!mf) return t.skip('workerd is unavailable in this environment')
 
-  const url = roomUrl()
-  const a = await connect(mf, url)
+  const room = await newRoom()
+  const a = await connect(mf, room.url)
 
   // The second peer's arrival tells the first.
   const greeted = nextMessage(a)
-  const b = await connect(mf, url)
+  const b = await connect(mf, room.url)
   assert.equal(await greeted, JSON.stringify({ type: 'peer-joined' }))
 
   const payload = JSON.stringify({ type: 'signal', payload: { sdp: 'v=0 opaque' } })
@@ -133,10 +147,10 @@ test('two peers join a room and exchange a frame', async (t) => {
 test('the relay is opaque: a non-JSON frame arrives byte-identical', async (t) => {
   if (!mf) return t.skip('workerd is unavailable in this environment')
 
-  const url = roomUrl()
-  const a = await connect(mf, url)
+  const room = await newRoom()
+  const a = await connect(mf, room.url)
   const greeted = nextMessage(a)
-  const b = await connect(mf, url)
+  const b = await connect(mf, room.url)
   await greeted
 
   const weird = 'not json at all \u0000\u0001 {'
@@ -151,36 +165,67 @@ test('the relay is opaque: a non-JSON frame arrives byte-identical', async (t) =
 test('a third peer is turned away', async (t) => {
   if (!mf) return t.skip('workerd is unavailable in this environment')
 
-  const url = roomUrl()
-  const a = await connect(mf, url)
-  const b = await connect(mf, url)
+  const room = await newRoom()
+  const a = await connect(mf, room.url)
+  const b = await connect(mf, room.url)
 
-  const response = await mf.dispatchFetch(url, { headers: { Upgrade: 'websocket' } })
+  const response = await mf.dispatchFetch(room.url, { headers: { Upgrade: 'websocket' } })
   assert.equal(response.status, 409)
 
   a.close()
   b.close()
 })
 
-test('a non-upgrade request is refused, an unknown path is 404, a short room name is 404', async (t) => {
+test('a room pairs once: a peer that leaves does not reopen it', async (t) => {
   if (!mf) return t.skip('workerd is unavailable in this environment')
 
-  assert.equal((await mf.dispatchFetch(roomUrl())).status, 426)
+  const room = await newRoom()
+  const a = await connect(mf, room.url)
+  const b = await connect(mf, room.url)
+  assert.ok(b)
+
+  a.close()
+  const response = await mf.dispatchFetch(room.url, { headers: { Upgrade: 'websocket' } })
+  assert.equal(response.status, 409)
+
+  b.close()
+})
+
+test('a non-upgrade request is refused, and only a code-derived room exists', async (t) => {
+  if (!mf) return t.skip('workerd is unavailable in this environment')
+
+  const room = await newRoom()
+  assert.equal((await mf.dispatchFetch(room.url)).status, 426)
   assert.equal((await mf.dispatchFetch('http://localhost/nope')).status, 404)
-  // Room names must be high-entropy: a guessable one is not a room.
+
+  // A guessable name is not a room: the path must be the 24 characters a code derives.
   assert.equal(
     (await mf.dispatchFetch('http://localhost/room/short', { headers: { Upgrade: 'websocket' } }))
       .status,
     404
+  )
+
+  // A real room name with the wrong code is a forgery, and is refused.
+  const forged = room.url.replace(/code=[^&]+/, `code=${generateCode()}`)
+  assert.equal(
+    (await mf.dispatchFetch(forged, { headers: { Upgrade: 'websocket' } })).status,
+    403
+  )
+
+  // The right room with no code at all is refused too.
+  const bare = room.url.slice(0, room.url.indexOf('?'))
+  assert.equal(
+    (await mf.dispatchFetch(bare, { headers: { Upgrade: 'websocket' } })).status,
+    403
   )
 })
 
 test('a frame larger than the cap closes the sender', async (t) => {
   if (!mf) return t.skip('workerd is unavailable in this environment')
 
-  const url = roomUrl()
-  const a = await connect(mf, url)
-  const b = await connect(mf, url)
+  const room = await newRoom()
+  const a = await connect(mf, room.url)
+  const b = await connect(mf, room.url)
   assert.ok(b)
 
   const closed = nextClose(a)
@@ -197,9 +242,9 @@ test('a frame larger than the cap closes the sender', async (t) => {
 test('a message flood closes the sender', async (t) => {
   if (!mf) return t.skip('workerd is unavailable in this environment')
 
-  const url = roomUrl()
-  const a = await connect(mf, url)
-  const b = await connect(mf, url)
+  const room = await newRoom()
+  const a = await connect(mf, room.url)
+  const b = await connect(mf, room.url)
   assert.ok(b)
 
   const closed = nextClose(a)
@@ -217,8 +262,11 @@ test('the relay can be switched off', async (t) => {
   const instance = await startInstance({ RELAY_ENABLED: 'false' })
   if (!instance) return t.skip('workerd is unavailable in this environment')
   try {
-    const response = await instance.dispatchFetch(roomUrl(), { headers: { Upgrade: 'websocket' } })
+    const room = await newRoom()
+    const response = await instance.dispatchFetch(room.url, { headers: { Upgrade: 'websocket' } })
     assert.equal(response.status, 503)
+    // The kill switch stops the bill, so it stops credential minting too.
+    assert.equal((await instance.dispatchFetch('http://localhost/turn')).status, 503)
   } finally {
     await disposeQuietly(instance)
   }
@@ -228,12 +276,13 @@ test('a disallowed origin is refused, an allowed one is not', async (t) => {
   const instance = await startInstance({ ALLOWED_ORIGINS: 'https://ok.example' })
   if (!instance) return t.skip('workerd is unavailable in this environment')
   try {
-    const denied = await instance.dispatchFetch(roomUrl(), {
+    const room = await newRoom()
+    const denied = await instance.dispatchFetch(room.url, {
       headers: { Upgrade: 'websocket', Origin: 'https://evil.example' }
     })
     assert.equal(denied.status, 403)
 
-    const allowed = await instance.dispatchFetch(roomUrl(), {
+    const allowed = await instance.dispatchFetch(room.url, {
       headers: { Upgrade: 'websocket', Origin: 'https://ok.example' }
     })
     assert.equal(allowed.status, 101)
@@ -242,4 +291,19 @@ test('a disallowed origin is refused, an allowed one is not', async (t) => {
   } finally {
     await disposeQuietly(instance)
   }
+})
+
+test('without a TURN key, the endpoint offers STUN and nothing else', async (t) => {
+  if (!mf) return t.skip('workerd is unavailable in this environment')
+
+  const response = await mf.dispatchFetch('http://localhost/turn', {
+    headers: { Origin: 'https://app.example' }
+  })
+  assert.equal(response.status, 200)
+  assert.equal(response.headers.get('Access-Control-Allow-Origin'), 'https://app.example')
+  assert.equal(response.headers.get('Cache-Control'), 'no-store')
+
+  const body = (await response.json()) as { iceServers: Array<{ urls: unknown }> }
+  assert.equal(body.iceServers.length, 1)
+  assert.deepEqual(body.iceServers[0]?.urls, 'stun:stun.cloudflare.com:3478')
 })

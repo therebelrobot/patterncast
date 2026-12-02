@@ -1,29 +1,35 @@
 import type { SignalMessage } from '../../shared/protocol'
+import { TICKET_TTL_MS, deriveRoom } from '../../shared/ticket'
+import { MAX_PEERS, RECORD_KEY, admit } from './roomGate'
+import type { RoomRecord } from './roomGate'
+import { iceServers } from './turn'
+import type { TurnEnv } from './turn'
 
 /**
  * The signalling Worker.
  *
  * Its whole job is to let two devices find each other and exchange SDP/ICE, then get out of the
  * way. It **never reads a frame** — it forwards every message verbatim to the room's other socket,
- * and emits bare presence notices from connection events. It holds no state that outlives a room:
- * the only thing a room knows is which sockets are connected, and when the last one closes there is
- * nothing left.
+ * and emits bare presence notices from connection events. It holds no state that outlives a room.
+ *
+ * The room is not a name a client picks: it is `deriveRoom(code)`, and the Worker recomputes it, so
+ * a room exists only where a code names it (`shared/ticket.ts`). Authentication is still not done
+ * here and cannot be — the pairing ticket's fingerprint is checked by the two devices themselves,
+ * out of band, so this server can stay untrusted. See `docs/pairing.md`.
  *
  * It is built to be reachable by strangers, so the cheap guards against abuse are here as well as
  * in account configuration ([#21](https://github.com/therebelrobot/patterncast/issues/21)):
  * a `RELAY_ENABLED` kill switch, an origin allow-list, a frame-size cap, a message rate limit, and
- * a minimum room-name length — see the constants below.
- *
- * Authentication is not done here. The pairing ticket (room + code + the rig's DTLS fingerprint) is
- * checked by the two devices themselves, out of band, so this server can stay untrusted.
+ * a pairing window.
  */
 
-export interface Env {
+export interface Env extends TurnEnv {
   ROOMS: DurableObjectNamespace
-  /** `"false"` refuses every upgrade — the bill kill switch. Unset means enabled. */
+  /** `"false"` refuses every upgrade and every TURN credential — the bill kill switch. */
   RELAY_ENABLED?: string
   /**
-   * Comma-separated origins allowed to open a room. Unset (or empty) allows any.
+   * Comma-separated origins allowed to open a room or mint credentials. Unset (or empty) allows
+   * any.
    *
    * A **soft, browser-only** filter: a non-browser client sends no `Origin` and gets through. It
    * keeps other sites from embedding the endpoint, not a determined attacker.
@@ -31,11 +37,11 @@ export interface Env {
   ALLOWED_ORIGINS?: string
 }
 
-/** `/room/<id>` — a high-entropy, URL-safe room name, so rooms cannot be guessed or squatted. */
-const ROOM_PATH = /^\/room\/([A-Za-z0-9_-]{16,64})$/
+/** `/room/<room>` — always the 24-character derivation of a code, never a name a client chose. */
+const ROOM_PATH = /^\/room\/([0-9a-z]{24})$/
 
-/** A rig and a handheld: two sockets, and no third. */
-const MAX_PEERS = 2
+/** Where TURN credentials are minted on request. */
+const TURN_PATH = '/turn'
 
 /** SDP and ICE candidates are small; anything larger is not signalling. */
 const MAX_FRAME_BYTES = 64 * 1024
@@ -49,9 +55,7 @@ const PEER_LEFT: SignalMessage = { type: 'peer-left' }
 
 /**
  * One room. Uses the WebSocket Hibernation API: the object sleeps while clients stay connected and
- * wakes on a message, so an idle room costs nothing. Because it keeps no references between calls
- * and writes no storage, there is nothing to expire — the room is the sockets, and it is over when
- * they are.
+ * wakes on a message, so an idle room costs nothing.
  *
  * Calling `accept()` instead of `acceptWebSocket()` would bill duration for the whole life of the
  * connection; do not.
@@ -70,9 +74,12 @@ export class Room {
       return new Response('expected a websocket upgrade', { status: 426 })
     }
 
+    const now = Date.now()
+    const record = await this.ctx.storage.get<RoomRecord>(RECORD_KEY)
     const existing = this.ctx.getWebSockets()
-    if (existing.length >= MAX_PEERS) {
-      return new Response('room is full', { status: 409 })
+    const permitted = admit(record, existing.length, now)
+    if (!permitted.ok) {
+      return new Response(permitted.reason, { status: permitted.status })
     }
 
     const pair = new WebSocketPair()
@@ -82,6 +89,14 @@ export class Room {
     this.ctx.acceptWebSocket(server)
     for (const peer of existing) {
       peer.send(JSON.stringify(PEER_JOINED))
+    }
+
+    if (permitted.opensWindow) {
+      await this.ctx.storage.put(RECORD_KEY, { openedAt: now })
+      await this.ctx.storage.setAlarm(now + TICKET_TTL_MS)
+    } else if (record) {
+      // The second peer: the pairing is spent.
+      await this.ctx.storage.put(RECORD_KEY, { ...record, pairedAt: now })
     }
 
     return new Response(null, { status: 101, webSocket: client })
@@ -135,6 +150,11 @@ export class Room {
       // Already closed.
     }
   }
+
+  /** The end of the pairing window: the room forgets it ever existed. */
+  async alarm(): Promise<void> {
+    await this.ctx.storage.deleteAll()
+  }
 }
 
 /** Whether a request is allowed by the origin allow-list. No `Origin` (a non-browser) passes. */
@@ -149,6 +169,19 @@ function originAllowed(request: Request, allowed: string | undefined): boolean {
   return list.includes(origin)
 }
 
+/** CORS for the one endpoint a browser fetches cross-origin. Credentials are per request, not per user. */
+function corsHeaders(request: Request): Record<string, string> {
+  const origin = request.headers.get('Origin')
+  return origin
+    ? {
+        'Access-Control-Allow-Origin': origin,
+        'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+        'Access-Control-Allow-Headers': 'Content-Type',
+        Vary: 'Origin'
+      }
+    : {}
+}
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     if ((env.RELAY_ENABLED ?? '').toLowerCase() === 'false') {
@@ -158,9 +191,29 @@ export default {
       return new Response('forbidden', { status: 403 })
     }
 
-    const match = ROOM_PATH.exec(new URL(request.url).pathname)
-    const room = match?.[1]
+    const url = new URL(request.url)
+
+    if (url.pathname === TURN_PATH) {
+      if (request.method === 'OPTIONS') {
+        return new Response(null, { status: 204, headers: corsHeaders(request) })
+      }
+      const servers = await iceServers(env)
+      return Response.json(
+        { iceServers: servers },
+        {
+          // Short-lived credentials: no shared cache should hold them.
+          headers: { 'Cache-Control': 'no-store', ...corsHeaders(request) }
+        }
+      )
+    }
+
+    const room = ROOM_PATH.exec(url.pathname)?.[1]
     if (!room) return new Response('not found', { status: 404 })
+
+    const code = url.searchParams.get('code') ?? ''
+    if ((await deriveRoom(code)) !== room) {
+      return new Response('not a room', { status: 403 })
+    }
 
     return env.ROOMS.get(env.ROOMS.idFromName(room)).fetch(request)
   }
