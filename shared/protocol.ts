@@ -11,7 +11,7 @@
 
 /** One message on the room WebSocket. The server only ever looks at `type` and the room. */
 export type SignalMessage =
-  | { type: 'hello'; room: string; role: Role; code: string }
+  | { type: 'hello'; room: string; role: Role; fingerprint: string }
   | { type: 'peer-joined' }
   | { type: 'peer-left' }
   | { type: 'signal'; payload: unknown }
@@ -21,12 +21,14 @@ export type SignalMessage =
 export type Role = 'rig' | 'handheld'
 
 /**
- * What a pairing link or QR carries. The room and code are the *capability* — holding them
- * gets you into the room. The `fingerprint` is the *authentication*: the rig's DTLS
- * fingerprint, carried out of band so the handheld can verify it is really the rig.
+ * What a pairing link or QR carries. The code is the *capability* — holding it gets you into the
+ * room, and the room is derived from it. The `fingerprint` is the *authentication*: the rig's
+ * DTLS fingerprint, carried out of band so the handheld can verify it is really the rig.
+ *
+ * There is no room in the ticket: `deriveRoom(code)` is the room, on both sides (see
+ * `shared/ticket.ts` and `docs/pairing.md`).
  */
 export interface PairingTicket {
-  room: string
   code: string
   fingerprint: string
 }

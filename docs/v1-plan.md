@@ -91,6 +91,9 @@ that lets the signalling server stay untrusted.
 **Also.** TURN credentials are minted by the Worker from a stored token, so the token never
 reaches the client.
 
+**Built.** The decisions this item left open are settled in [`pairing.md`](pairing.md): the room is
+the derivation of the code, the window is ten minutes on the Worker's clock, and a room pairs once.
+
 ### 7. Two-device rig — M/L
 
 **What.** A **rig** device whose camera frames the cloth, and a **handheld** device that shows
