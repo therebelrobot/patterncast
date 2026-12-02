@@ -129,3 +129,16 @@ The reasoning, with sources, is in [`research-webrtc.md`](research-webrtc.md).
   is wrong.
 - **boltbook integration in this repo.** The "export to patterncast" action lives in boltbook
   and hands a stored PDF over; patterncast accepts a PDF directly and does not depend on it.
+
+## Brand assets — what is left open
+
+The social avatar ships (see [`brand.md`](brand.md)), with two things deliberately not done. They are
+filed rather than described here so they cannot close with a PR:
+
+- [`left-undone` #40](https://github.com/therebelrobot/patterncast/issues/40) — the 16-unit avatar
+  drawing is a board in Penpot, not a component.
+- [`left-undone` #41](https://github.com/therebelrobot/patterncast/issues/41) — the twelve superseded
+  pastel options still sit beside the shipped set.
+
+`gh issue list --label left-undone` is the list; if this section and that command disagree, the
+command is right.

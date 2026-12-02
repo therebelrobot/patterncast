@@ -10,6 +10,7 @@ import {
   CLEAR,
   XHEIGHT_RATIO,
   WORDMARK_GEOMETRY,
+  AVATAR,
   family
 } from '../scripts/build-brand'
 
@@ -92,6 +93,48 @@ test('every mark carries no live text, gradient, filter or bitmap', () => {
     assert.ok(!/<filter[\s>]/.test(svg), `${rel}: a filter renders differently per engine and vanishes in print.`)
     assert.ok(!/<image[\s>]/.test(svg), `${rel}: that is a bitmap, not a vector mark.`)
   }
+})
+
+test('the social avatar keeps the riso burn the brand exception allows', () => {
+  const avatar = read('brand/patterncast-avatar.svg')
+  assert.ok(
+    avatar.includes('mix-blend-mode:color-burn'),
+    'The avatar is the one file where the mark takes the field\'s hue. If the blend changed, ' +
+      'docs/brand.md, "Social media avatars", is describing something else.'
+  )
+  assert.ok(
+    avatar.includes(`opacity="${AVATAR.burn}"`),
+    `The burn sits at ${AVATAR.burn}. Raising it darkens the mark toward flat ink and loses the ` +
+      'riso; lowering it drops the rose end under the 4.5:1 the mark needs.'
+  )
+  for (const stop of AVATAR.field) {
+    assert.ok(
+      avatar.includes(stop),
+      `${stop} is one of the two field stops the measured contrast in docs/brand.md is for. ` +
+        'Change it and the published numbers are wrong.'
+    )
+  }
+  assert.equal(
+    AVATAR.markScale,
+    0.8,
+    'The mark sits at 80% of the tile: as large as it goes with the corner crosses still inside ' +
+      'a circular crop.'
+  )
+})
+
+test('the avatar has a second drawing for small tiles', () => {
+  const small = read('brand/patterncast-avatar-16.svg')
+  assert.ok(
+    small.includes('<path d="M2.2 6.2V2.2H6.2"'),
+    'Below 48 px the avatar uses the 16-unit bracket drawing. The avatar insets the mark to 80%, ' +
+      'so a 32 px tile carries a 25.6 px mark and the four crosses fuse into a hash — the same ' +
+      'failure the bare mark hits at 16 px.'
+  )
+  assert.ok(
+    small.includes('mix-blend-mode:color-burn'),
+    'The small drawing carries the same riso field as the large one; an avatar that changes ' +
+      'treatment at 48 px is two marks.'
+  )
 })
 
 test('the favicon stays legible on a dark tab', () => {

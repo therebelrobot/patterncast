@@ -12,6 +12,7 @@
  *   brand/patterncast-lockup.svg            + -reverse
  *   brand/patterncast-lockup-stacked.svg    + -reverse
  *   brand/patterncast-appicon.svg           + -maskable
+ *   brand/patterncast-avatar.svg
  *   client/public/favicon.svg
  *
  * The lockup is geometry, not taste: every gap comes from the mark's internal
@@ -127,6 +128,56 @@ const tile = (markScale: number) => {
   )
 }
 
+// --- social avatar: the one place the mark is not one colour --------------
+/**
+ * A pastel field, a gradient corner to corner, and the mark burned into it.
+ * `color-burn` divides by the ink, so the field shows through the mark as hue:
+ * magenta where the field is rose, blue where it is sky. That is the whole
+ * point of the effect and the reason this file is not one colour.
+ *
+ * The exception is deliberate and scoped — docs/brand.md, "Social media
+ * avatars". Everything else in the family stays ink or paper.
+ *
+ * 80% of the tile is as large as the mark can sit and still keep its corner
+ * crosses inside a circular crop. The same file is the master for both masks:
+ * a square shows it with a 10% margin, a circle cuts only the field, and the
+ * cross tips stay inside the radius either way.
+ *
+ * Two drawings ship. The avatar insets the mark to 80%, so a 32 px tile carries
+ * only a 25.6 px mark and the four crosses fuse into a hash. The 16-unit bracket
+ * drawing is therefore used from 48 px down, not from 16 px down as it is for
+ * the bare mark.
+ */
+export const AVATAR = {
+  tile: 512,
+  markScale: 0.8,
+  field: ['#f8d2d8', '#cfe2f4'],
+  ink: '#2a2430',
+  burn: 0.84
+} as const
+
+const avatar = (body: string, unit: number) => {
+  const size = AVATAR.tile
+  const offset = ((size - size * AVATAR.markScale) / 2).toFixed(1)
+  const scaleFactor = ((size * AVATAR.markScale) / unit).toFixed(4)
+  return (
+    `  <!-- Riso: the mark is burned into the field, not laid on top of it. -->\n` +
+    `  <defs>\n` +
+    `    <linearGradient id="avatar-field" x1="0" y1="0" x2="1" y2="1">\n` +
+    `      <stop offset="0" stop-color="${AVATAR.field[0]}"/>\n` +
+    `      <stop offset="1" stop-color="${AVATAR.field[1]}"/>\n` +
+    `    </linearGradient>\n` +
+    `  </defs>\n` +
+    `  <g style="isolation:isolate">\n` +
+    `    <rect width="${size}" height="${size}" fill="url(#avatar-field)"/>\n` +
+    `    <g transform="translate(${offset} ${offset}) scale(${scaleFactor})"` +
+    ` opacity="${AVATAR.burn}" style="mix-blend-mode:color-burn;color:${AVATAR.ink}">\n` +
+    `${body.replace(/^/gm, '  ')}\n` +
+    `    </g>\n` +
+    `  </g>`
+  )
+}
+
 // --- the favicon: one file, legible on a light and a dark tab --------------
 const favicon =
   `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${MARK_BOX} ${MARK_BOX}" role="img" focusable="false">\n` +
@@ -150,6 +201,8 @@ export function family(): Array<[string, string]> {
     ['patterncast-lockup-stacked-reverse.svg', svg(stackedViewBox, stackedBody, PAPER)],
     ['patterncast-appicon.svg', svg(`0 0 ${TILE} ${TILE}`, tile(markScalePrimary), null)],
     ['patterncast-appicon-maskable.svg', svg(`0 0 ${TILE} ${TILE}`, tile(markScaleMaskable), null)],
+    ['patterncast-avatar.svg', svg(`0 0 ${AVATAR.tile} ${AVATAR.tile}`, avatar(markBody, MARK_BOX), null)],
+    ['patterncast-avatar-16.svg', svg(`0 0 ${AVATAR.tile} ${AVATAR.tile}`, avatar(mark16Body, 16), null)],
     ['patterncast-mark-reverse.svg', svg(attrs(MARK, 'viewBox'), markBody, PAPER)],
     ['patterncast-mark-16-reverse.svg', svg(attrs(MARK_16, 'viewBox'), mark16Body, PAPER)]
   ]
