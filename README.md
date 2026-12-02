@@ -108,27 +108,57 @@ and the TURN endpoint offers STUN alone until a key is configured.
 ### Testing on a phone
 
 `getUserMedia` needs a secure context, so a phone cannot use `http://<lan-ip>:5173`. A
-Cloudflare quick tunnel gives an HTTPS URL with no account and no DNS:
+Cloudflare tunnel gives an HTTPS URL:
 
 ```
 npm run dev:tunnel     # dev server + tunnel; prints the phone URL
 ```
 
-Open the printed `https://*.trycloudflare.com` URL on the phone. Ctrl-C stops both. Needs
-`cloudflared` on PATH (`brew install cloudflared`). `npm run tunnel` starts only the tunnel,
-if the dev server is already running (start that with `PATTERNCAST_TUNNEL=1 npm run dev` so
-its HMR points at the tunnel).
+Open the printed URL on the phone. Ctrl-C stops both. Needs `cloudflared` on PATH
+(`brew install cloudflared`). `npm run tunnel` starts only the tunnel, if the dev server is
+already running (start that with `PATTERNCAST_TUNNEL=1 npm run dev` so its HMR points at the
+tunnel).
+
+**Quick tunnel (default).** With no configuration this is a Cloudflare quick tunnel: no account,
+no DNS, and a **brand-new `*.trycloudflare.com` hostname every run**. A local resolver may have
+cached a negative answer for it before Cloudflare published the record; if the phone cannot
+resolve the URL right after it prints, wait a minute (the cache is short-lived) — the tunnel is
+up.
+
+**Stable hostname.** Set `PATTERNCAST_HOSTNAME` to serve the tunnel at a hostname you control:
+
+```
+PATTERNCAST_HOSTNAME=dev.patterncast.net npm run dev:tunnel
+```
+
+The hostname's zone must be in a Cloudflare account you can log in to. The first run needs
+`cloudflared tunnel login` once (it opens a browser); after that the script creates a tunnel
+named `patterncast-dev`, routes the hostname to it, and reuses both on later runs. Set
+`PATTERNCAST_TUNNEL_NAME` to use a different tunnel name.
+
+If the tunnel is managed in the Cloudflare dashboard instead, set its token and the hostname it
+is published on:
+
+```
+PATTERNCAST_HOSTNAME=dev.example.com PATTERNCAST_TUNNEL_TOKEN=... npm run dev:tunnel
+```
+
+The dashboard's public hostname must then point at `http://localhost:5173`; the script runs
+`cloudflared tunnel run --token` and leaves local DNS alone.
+
+For `npm run tunnel` (tunnel only), pass the same variables to the dev server it talks to:
+`PATTERNCAST_TUNNEL=1 PATTERNCAST_HOSTNAME=dev.patterncast.net npm run dev`.
+
+Known gaps in the named path are tracked separately: an existing DNS record is not checked to
+point at the tunnel ([#37](https://github.com/therebelrobot/patterncast/issues/37)), and the
+provisioning steps have no automated test ([#38](https://github.com/therebelrobot/patterncast/issues/38)).
 
 The tunnel uses **HTTP/2** by default. QUIC is faster but needs UDP egress to Cloudflare's
 edge, which VPNs and locked-down networks block — when that happens the tunnel silently
 serves a 530. Set `CLOUDFLARED_PROTOCOL=auto` (or `quic`) to use the faster transport.
 
-Each run gets a **brand-new hostname**, and a local DNS resolver may have cached a negative
-answer for it before Cloudflare published the record. If the phone cannot resolve the URL
-right after it prints, wait a minute (the cache is short-lived) — the tunnel itself is up.
-
-This is for development, not the deployment — a named tunnel bound to a real hostname is a
-separate setup.
+This is for development, not the deployment; see [Run your own](#run-your-own) for the
+production setup.
 
 ## Run your own
 
