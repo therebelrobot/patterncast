@@ -1,11 +1,27 @@
-# patterncast
+<div align="center">
 
-Open a PDF sewing pattern, reduce it to a **line-only** drawing, and cast it onto a fabric
-surface through a camera at **1:1 physical scale**.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="brand/patterncast-lockup-reverse.svg">
+  <source media="(prefers-color-scheme: light)" srcset="brand/patterncast-lockup.svg">
+  <img src="brand/patterncast-lockup.svg" alt="patterncast" width="300">
+</picture>
 
-A single phone can do it. Two devices do it better: one holds the camera over the cloth, the
-other is in your hand at the fabric — paired over WebRTC, so the camera stays put while you
-work.
+**Open a pattern, cast it onto cloth at 1:1.**
+
+A phone camera turns a paper pattern into a cutting guide on the fabric itself — line-only,
+at true scale. No account, no install, and nothing uploaded.
+
+[![ci](https://github.com/therebelrobot/patterncast/actions/workflows/ci.yml/badge.svg)](https://github.com/therebelrobot/patterncast/actions/workflows/ci.yml) [![licence: Unlicense](https://img.shields.io/badge/licence-Unlicense-007ec6?labelColor=555555)](LICENSE) [![node: 26.13.1](https://img.shields.io/badge/node-26.13.1-97ca00?labelColor=555555)](.nvmrc)
+
+</div>
+
+---
+
+patterncast opens a PDF sewing pattern, reduces it to a **line-only** drawing, and casts it onto a
+fabric surface through a camera at **1:1 physical scale**.
+
+A single phone can do it. Two devices do it better: one holds the camera over the cloth, the other
+is in your hand at the fabric — paired over WebRTC, so the camera stays put while you work.
 
 No account, no install, no login. The client is static; the only server is a small signalling
 Worker that relays opaque blobs for a minute and then gets out of the way.
@@ -13,9 +29,12 @@ Worker that relays opaque blobs for a minute and then gets out of the way.
 ## Status
 
 **Phase 1 works; Phase 2 is starting.** Open a pattern, print a true-size calibration sheet, and
-cast it onto cloth at 1:1 through the camera — as a cutting guide, honest about its limits (#4).
-The two-device rig is underway: the signalling Worker (#5) is here, and pairing and the rig follow.
-The plan is in [`docs/v1-plan.md`](docs/v1-plan.md), and each item is an issue.
+cast it onto cloth at 1:1 through the camera — as a cutting guide, honest about its limits
+([#4](https://github.com/therebelrobot/patterncast/issues/4)). The two-device rig is underway: the
+signalling Worker ([#5](https://github.com/therebelrobot/patterncast/issues/5)) is here, and
+pairing ([#6](https://github.com/therebelrobot/patterncast/issues/6)) and the rig
+([#7](https://github.com/therebelrobot/patterncast/issues/7)) follow. The plan is in
+[`docs/v1-plan.md`](docs/v1-plan.md), and each item is an issue.
 
 ## How it is meant to work
 
@@ -36,10 +55,21 @@ short version: signalling is always server-mediated and the server can be an unt
 box; media is peer-to-peer by default; TURN is a fallback, not a phase; and the media is
 end-to-end encrypted by mandate, so the pairing code protects admission, not the stream.
 
-## Development
+## Repository layout
 
-Node 26 (`.nvmrc`), TypeScript, React + Vite for the client, a Cloudflare Worker for
-signalling.
+| Path | What lives there |
+|---|---|
+| `client/` | the React + Vite app — ingest, calibrate, cast |
+| `worker/` | the signalling Worker and its Durable Object (`Room`) |
+| `shared/` | the protocol types both sides agree on |
+| `brand/` | the mark, wordmark, lockups and icon set |
+| `docs/` | the plan, the research, operations, and the brand |
+| `scripts/` | build helpers — brand SVGs, pdf.js assets, the dev tunnel |
+| `test/` | unit tests, for the client and the Worker |
+
+## Run it locally
+
+Node 26 (`.nvmrc`), TypeScript, React + Vite for the client, a Cloudflare Worker for signalling.
 
 ```
 npm install
@@ -58,8 +88,7 @@ npm run worker:deploy    # deploy to a Cloudflare account
 
 `npm test` runs the Worker's tests too, against the real runtime (workerd) through `miniflare`:
 two peers join a room and exchange frames, a third is turned away, and a non-JSON frame arrives
-verbatim. Deploys go through `.github/workflows/deploy-worker.yml` (manual — it needs
-`CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` as repository secrets).
+verbatim.
 
 ### Testing on a phone
 
@@ -86,6 +115,97 @@ right after it prints, wait a minute (the cache is short-lived) — the tunnel i
 This is for development, not the deployment — a named tunnel bound to a real hostname is a
 separate setup.
 
+## Run your own
+
+patterncast is two pieces: a **static client** with no server, and a **signalling Worker** with
+one Durable Object per room. Either can be hosted anywhere — the steps below are the Cloudflare
+path, which is what the hosted instance uses.
+
+You need Node 26 (`.nvmrc`), npm, and a Cloudflare account. Authenticate `wrangler` once with
+`npx wrangler login`, or put `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` in the
+environment (that is also how CI deploys).
+
+```
+npm install
+npm run build          # → dist/client, a static bundle
+```
+
+### 1. The client (static)
+
+The client has no server, so it runs on Cloudflare Pages or any static host (Netlify, S3, a
+Raspberry Pi). To put it on Pages:
+
+```
+npx wrangler pages deploy dist/client --project-name patterncast
+```
+
+Or connect the repository in the Pages dashboard, with build command `npm run build` and output
+directory `dist/client`.
+
+`getUserMedia` needs a secure context, so serve it over HTTPS — a Pages URL is HTTPS by default.
+
+### 2. The signalling Worker
+
+One Worker, one Durable Object per room, on the WebSocket Hibernation API. It relays opaque
+blobs and holds nothing that outlives a room.
+
+```
+npm run worker:deploy
+```
+
+The Worker is **`patterncast-signal`** ([`worker/wrangler.toml`](worker/wrangler.toml)). Its one
+route is `/room/<id>`, and its guards are the frame-size cap, the message rate limit and the
+minimum room-name length. Pairing ([#6](https://github.com/therebelrobot/patterncast/issues/6))
+and the rig ([#7](https://github.com/therebelrobot/patterncast/issues/7)) are still open, so the
+Worker is deployed and tested but the client does not join a room yet.
+
+Prefer CI? [`.github/workflows/deploy-worker.yml`](.github/workflows/deploy-worker.yml) is manual
+and needs `CLOUDFLARE_API_TOKEN` (Workers Scripts:Edit) and `CLOUDFLARE_ACCOUNT_ID` as repository
+secrets; run it from the Actions tab.
+
+### 3. Before it is public
+
+Set these in [`worker/wrangler.toml`](worker/wrangler.toml):
+
+- **`ALLOWED_ORIGINS`** — your client's deploy origin, for example `https://patterncast.example`.
+  A **soft, browser-only** filter: a non-browser client sends no `Origin` and gets through, so it
+  stops other sites embedding your endpoint, not a determined attacker.
+- **`RELAY_ENABLED`** — leave it `"true"`. Set it to `"false"` and the Worker refuses every upgrade
+  with `503`; it is the bill kill switch.
+
+Set these in the **Cloudflare dashboard**, not the repo:
+
+- [ ] **Spending limits** on Workers and on Durable Objects.
+- [ ] **Billing alerts**, so a spike emails before it is a surprise.
+- [ ] **Workers Paid plan** — only if you enable TURN (see below). Signalling alone runs on the
+      free plan.
+
+### 4. TURN (optional)
+
+Media is peer-to-peer by default. TURN is a **fallback** candidate ICE reaches for only when a
+direct path fails — not a phase the connection leaves — and it is the one line that grows with use
+($0.05/GB outbound). On a donate-only instance, cap it and fall back to signalling-only (P2P, no
+relay) when the budget is spent. If you want guaranteed relay, run your own, for example
+[coturn](https://github.com/coturn/coturn). Minting TURN credentials from the Worker is
+[#6](https://github.com/therebelrobot/patterncast/issues/6) and is not built yet.
+
+### What it costs
+
+Signalling is near zero: outgoing WebSocket messages are free, incoming ones bill at 1/20 of a
+request, duration is billed only while a handler runs (the hibernation API keeps an idle room
+free), and the room stores nothing. TURN is the only line that can grow. The rates, the reasoning
+and the safeguards are in [`docs/operations.md`](docs/operations.md).
+
+## Docs
+
+| Document | What it answers |
+|---|---|
+| [`docs/v1-plan.md`](docs/v1-plan.md) | what v1 is, in order, and the decisions behind it |
+| [`docs/research-webrtc.md`](docs/research-webrtc.md) | why the rig works this way, with sources |
+| [`docs/operations.md`](docs/operations.md) | cost, safeguards, and the account checklist |
+| [`docs/brand.md`](docs/brand.md) | the mark, its rules, and how to use it |
+| [`docs/dependencies.md`](docs/dependencies.md) | every dependency, its licence, and why it is there |
+
 ## Related
 
 - **boltbook** — the fabric and pattern library this grew out of. Its "export to patterncast"
@@ -97,8 +217,8 @@ patterncast is free and open ([Unlicense](LICENSE)) — no account, nothing stor
 it is useful to you, you can [buy me a coffee](https://buymeacoffee.com/patterncastnet) to help
 keep the hosted instance up.
 
-Everything needed to run your own is here too: [`docs/operations.md`](docs/operations.md) covers
-building the client, deploying the signalling Worker, and the cost and safeguard notes.
+Everything needed to run your own is here: the client is a static bundle, the signalling Worker is
+one `wrangler deploy`, and there is no data to migrate.
 
 ## Licence
 
