@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" role="img" style="color:#16161a" aria-label="patterncast">
+  <!-- Measure: a dimension line — the distance between two points, held to scale.
+       End extension lines at the extremes; nothing else. -->
+  <g fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round">
+    <path d="M6 16H26" />
+    <path d="M6 11V21" />
+    <path d="M26 11V21" />
+  </g>
+</svg>

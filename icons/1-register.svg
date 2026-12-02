@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" role="img" style="color:#16161a" aria-label="patterncast">
+  <!-- Register: the printer's registration cross. Vertical = cut line (solid);
+       horizontal = seam line (dashed); the dot is the registration point. -->
+  <g fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round">
+    <path d="M16 4.5V27.5" />
+  </g>
+  <g fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="butt">
+    <path d="M5.5 16H12.5" />
+    <path d="M19.5 16H26.5" />
+  </g>
+  <circle cx="16" cy="16" r="2.5" fill="currentColor" />
+</svg>

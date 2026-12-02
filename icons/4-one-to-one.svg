@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" role="img" style="color:#16161a" aria-label="patterncast">
+  <!-- One to one: the ratio as a drawn lettermark. Two 1s (flag + stem), two dots. -->
+  <g fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M8 8v16" />
+    <path d="M5.4 10.8 8 8" />
+    <path d="M24 8v16" />
+    <path d="M21.4 10.8 24 8" />
+  </g>
+  <circle cx="16" cy="12.6" r="2.1" fill="currentColor" />
+  <circle cx="16" cy="19.4" r="2.1" fill="currentColor" />
+</svg>
