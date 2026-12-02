@@ -40,6 +40,20 @@ export function App() {
       {tab === 'pattern' && <IngestScreen pattern={pattern} onPattern={setPattern} />}
       {tab === 'calibrate' && <CalibrationScreen />}
       {tab === 'cast' && <CameraScreen pattern={pattern} />}
+
+      <footer className="footer no-print">
+        <p>
+          Free to use — no account, nothing stored.{' '}
+          <a
+            href="https://buymeacoffee.com/patterncastnet"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Support the project
+          </a>
+          .
+        </p>
+      </footer>
     </main>
   )
 }

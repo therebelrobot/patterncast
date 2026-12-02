@@ -80,6 +80,15 @@ separate setup.
 - **boltbook** — the fabric and pattern library this grew out of. Its "export to patterncast"
   action hands a stored pattern PDF straight over.
 
+## Support
+
+patterncast is free and open ([Unlicense](LICENSE)) — no account, nothing stored, no tracking. If
+it is useful to you, you can [buy me a coffee](https://buymeacoffee.com/patterncastnet) to help
+keep the hosted instance up.
+
+Everything needed to run your own is here too: [`docs/operations.md`](docs/operations.md) covers
+building the client, deploying the signalling Worker, and the cost and safeguard notes.
+
 ## Licence
 
 [Unlicense](LICENSE).
