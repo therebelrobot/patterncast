@@ -59,10 +59,22 @@ the cloth is not flat. Which line set leads the overlay, cut or seam.
 
 ### 4. Accuracy and limits — S
 
-**What.** State the accuracy budget, surface the measured error, and be honest that this is a
-cutting guide, not a replacement for a printed pattern where millimetres matter. Overlay
-accuracy depends on camera resolution, lens distortion, lighting, and the flat-surface
-assumption; a draped cloth breaks the homography.
+**What.** State the accuracy budget, surface the measured error, and be honest about the two
+things that bound it: the error at the marker, and the flat-surface assumption. Overlay accuracy
+depends on camera resolution, lens distortion, lighting, and the flat-surface assumption; a draped
+cloth breaks the homography.
+
+**The frame.** This is meant to **replace the paper pattern** you would otherwise print, tape
+together and pin — that is the point of the tool, not a caveat. The honesty is about what the guide
+can promise while it does that: a measured error at the marker that grows away from it, and a flat
+cloth underneath it. Where the cloth is not flat, or the error is larger than the tolerance, say
+so; never a silently wrong overlay.
+
+This reversed a phrase the plan used to carry — *"a cutting guide, not a replacement for a printed
+pattern where millimetres matter"*. Aster removed it on 2026-12-03: replacing paper patterns is the
+aim, and a page that offers to fall back to paper is arguing against itself. What stays is the
+measured limits. `docs/brand.md` and `test/copy-units.test.ts` hold the imperial default that the
+copy has to follow.
 
 ---
 

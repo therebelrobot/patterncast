@@ -39,6 +39,11 @@ WebRTC and authenticated by fingerprint ([#6](https://github.com/therebelrobot/p
 Not in v1: multi-viewer, any storage, and sending the pattern to the rig — the device in your hand
 is the one with the pattern on it.
 
+The landing page lives at **[/](https://patterncast.net/)** and the tool one step in at
+**[/app/](https://patterncast.net/app/)**. The landing is static HTML with no JavaScript — the only
+thing it fetches is its own stylesheet and the wordmark — so pasting the link to someone costs
+nothing and explains what they are being asked to open.
+
 ## How it is meant to work
 
 1. **Ingest** — open a pattern PDF, pull the vector outlines, render line-only (no fills, no
@@ -65,7 +70,7 @@ end-to-end encrypted by mandate, so the pairing code protects admission, not the
 
 | Path | What lives there |
 |---|---|
-| `client/` | the React + Vite app — ingest, calibrate, cast, pair |
+| `client/` | the landing page at `/` and the React + Vite app at `/app/` — ingest, calibrate, cast, pair |
 | `worker/` | the signalling Worker and its Durable Object (`Room`) |
 | `shared/` | the protocol and the pairing ticket both sides derive from one code |
 | `brand/` | the mark, wordmark, lockups, icon set and social avatar |
@@ -79,7 +84,7 @@ Node 26 (`.nvmrc`), TypeScript, React + Vite for the client, a Cloudflare Worker
 
 ```
 npm install
-npm run dev        # client
+npm run dev        # landing at /, the tool at /app/
 npm run typecheck
 npm test
 npm run build

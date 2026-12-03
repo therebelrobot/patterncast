@@ -18,7 +18,15 @@ export default defineConfig({
   root: 'client',
   build: {
     outDir: '../dist/client',
-    emptyOutDir: true
+    emptyOutDir: true,
+    // Two pages: the landing at `/` and the tool at `/app/`. A landing page is a link you paste
+    // to someone; the tool is what it opens onto.
+    rollupOptions: {
+      input: {
+        landing: 'index.html',
+        app: 'app/index.html'
+      }
+    }
   },
   server: {
     allowedHosts,

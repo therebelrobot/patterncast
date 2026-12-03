@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>patterncast — og card</title>
+    <style>
+      /*
+       * The social preview, and the source it is rendered from. There is no script for this
+       * file for the same reason there is none for the raster icons: a browser at the exact
+       * size keeps the antialiasing honest. Render it at 1200×630, then commit the PNG as
+       * `client/public/og.png`. See docs/brand.md.
+       *
+       * The wordmark is the brand file under a mask, so it takes `--ink` here and cannot drift
+       * from `brand/patterncast-wordmark.svg`. Serve it from `/patterncast-wordmark.svg`
+       * while rendering.
+       */
+      :root {
+        --ink: #16161a;
+        --paper: #fbfaf7;
+        --muted: #6b6b76;
+        --line: #e2e0da;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        width: 1200px;
+        height: 630px;
+        padding: 72px 80px;
+        background: var(--paper);
+        color: var(--ink);
+        font: 16px/1.5 ui-sans-serif, system-ui, -apple-system, sans-serif;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+      }
+
+      .meta {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        font: 15px/1 ui-monospace, 'SF Mono', Menlo, monospace;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+        color: var(--muted);
+      }
+
+      .chip {
+        padding: 8px 18px;
+        border: 1px solid var(--ink);
+        border-radius: 999px;
+        color: var(--ink);
+      }
+
+      .wordmark {
+        display: block;
+        width: 620px;
+        aspect-ratio: 5523 / 857;
+        background: var(--ink);
+        -webkit-mask: url('/patterncast-wordmark.svg') no-repeat left center / contain;
+        mask: url('/patterncast-wordmark.svg') no-repeat left center / contain;
+      }
+
+      h1 {
+        margin: 0;
+      }
+
+      .tagline {
+        margin: 28px 0 0;
+        max-width: 760px;
+        font-size: 34px;
+        line-height: 1.3;
+        letter-spacing: -0.01em;
+      }
+
+      footer {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        padding-top: 24px;
+        border-top: 1px dashed var(--line);
+        font: 16px/1 ui-monospace, 'SF Mono', Menlo, monospace;
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+        color: var(--muted);
+      }
+    </style>
+  </head>
+  <body>
+    <p class="meta"><span>1:1 · live overlay</span><span class="chip">Locked 1/64 in</span></p>
+    <div>
+      <h1><span class="wordmark" role="presentation"></span><span style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)">patterncast</span></h1>
+      <p class="tagline">Your pattern, drawn on the cloth you are about to cut.</p>
+    </div>
+    <footer><span>patterncast.net</span><span>No account · nothing stored</span></footer>
+  </body>
+</html>
