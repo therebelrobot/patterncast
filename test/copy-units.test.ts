@@ -106,7 +106,10 @@ const luminance = (hex: string): number => {
 }
 
 const contrast = (a: string, b: string): number => {
-  const [light, dark] = [luminance(a), luminance(b)].sort((x, y) => y - x)
+  const first = luminance(a)
+  const second = luminance(b)
+  const light = Math.max(first, second)
+  const dark = Math.min(first, second)
   return (light + 0.05) / (dark + 0.05)
 }
 
