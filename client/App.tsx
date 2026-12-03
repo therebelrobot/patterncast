@@ -4,6 +4,7 @@ import { CalibrationScreen } from './screens/CalibrationScreen'
 import { CameraScreen } from './screens/CameraScreen'
 import { PairScreen } from './screens/PairScreen'
 import { SOCIAL_LINKS } from './social'
+import { DEFAULT_UNITS, type UnitSystem } from './units'
 import { parsePairLink } from '../shared/ticket'
 import type { PairingTicket } from '../shared/protocol'
 import type { Pattern } from './pattern'
@@ -25,6 +26,10 @@ export function App() {
   const [tab, setTab] = useState<Tab>(pending ? 'pair' : 'pattern')
   // Held here so the pattern survives a trip through the calibration and cast steps.
   const [pattern, setPattern] = useState<Pattern | null>(null)
+  // The unit system is a property of the person, not of one tab: a ruler choice on Calibrate has
+  // to hold when they look at the cast's accuracy line. The picker stays on Calibrate; the cast
+  // only reads it.
+  const [unit, setUnit] = useState<UnitSystem>(DEFAULT_UNITS)
 
   const consumeTicket = (): void => {
     setPending(null)
@@ -66,8 +71,10 @@ export function App() {
       </nav>
 
       {tab === 'pattern' && <IngestScreen pattern={pattern} onPattern={setPattern} />}
-      {tab === 'calibrate' && <CalibrationScreen />}
-      {tab === 'cast' && <CameraScreen pattern={pattern} onPair={() => setTab('pair')} />}
+      {tab === 'calibrate' && <CalibrationScreen unit={unit} onUnitChange={setUnit} />}
+      {tab === 'cast' && (
+        <CameraScreen pattern={pattern} unit={unit} onPair={() => setTab('pair')} />
+      )}
       {tab === 'pair' && (
         <PairScreen
           ticket={pending}
