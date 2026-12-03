@@ -2,7 +2,7 @@
   "name": "patterncast",
   "short_name": "patterncast",
   "description": "Open a PDF sewing pattern, reduce it to line-only, and cast it onto cloth at 1:1 through a camera.",
-  "start_url": "/",
+  "start_url": "/app/",
   "scope": "/",
   "display": "standalone",
   "background_color": "#fbfaf7",

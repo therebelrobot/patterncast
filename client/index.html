@@ -10,11 +10,124 @@
     <link rel="manifest" href="/site.webmanifest" />
     <meta name="theme-color" content="#fbfaf7" media="(prefers-color-scheme: light)" />
     <meta name="theme-color" content="#16161a" media="(prefers-color-scheme: dark)" />
-    <title>patterncast</title>
-    <link rel="stylesheet" href="/styles.css" />
+
+    <title>patterncast — cast a sewing pattern onto cloth at 1:1</title>
+    <meta
+      name="description"
+      content="Open a PDF sewing pattern, print one calibration sheet, and cast the lines onto your fabric at true size through a phone camera. No account, nothing uploaded."
+    />
+    <link rel="canonical" href="https://patterncast.net/" />
+
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="patterncast" />
+    <meta property="og:url" content="https://patterncast.net/" />
+    <meta property="og:title" content="patterncast — cast a sewing pattern onto cloth at 1:1" />
+    <meta
+      property="og:description"
+      content="Open a PDF pattern, print the calibration sheet, cut where the lines fall. A cutting guide at true size, through a camera you already have."
+    />
+    <meta property="og:image" content="https://patterncast.net/og.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="patterncast, with the four registration crosses of a calibration sheet" />
+
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="patterncast — cast a sewing pattern onto cloth at 1:1" />
+    <meta
+      name="twitter:description"
+      content="Open a PDF pattern, print the calibration sheet, cut where the lines fall. No account, nothing uploaded."
+    />
+    <meta name="twitter:image" content="https://patterncast.net/og.png" />
+
+    <link rel="stylesheet" href="/landing.css" />
   </head>
-  <body>
-    <div id="root"></div>
-    <script type="module" src="/main.tsx"></script>
+  <body class="landing">
+    <header class="hero">
+      <svg class="seams" viewBox="0 0 390 300" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+        <path d="M-10,250 C70,200 120,262 200,205 C280,150 330,205 400,165" />
+        <path class="cut" d="M-10,276 C70,226 120,288 200,231 C280,176 330,231 400,191" />
+        <path d="M320,96 L320,176" />
+        <path d="M306,96 L334,96" />
+        <path d="M306,176 L334,176" />
+      </svg>
+
+      <p class="meta">
+        <span class="kicker">1:1 · live overlay</span>
+        <span class="chip">Locked 1/64 in</span>
+      </p>
+
+      <h1>
+        <span class="wordmark" aria-hidden="true"></span>
+        <span class="visually-hidden">patterncast</span>
+      </h1>
+
+      <p class="tagline">Your pattern, drawn on the cloth you are about to cut.</p>
+      <p><a class="button" href="/app/">Open a pattern</a></p>
+    </header>
+
+    <main>
+      <section class="section" aria-labelledby="what-it-is">
+        <p class="num" aria-hidden="true">01</p>
+        <div class="section-body">
+          <h2 class="label" id="what-it-is">What it is</h2>
+          <p>
+            It takes the line work out of a PDF pattern and draws it on the fabric, at the size you
+            will cut it. Nothing is uploaded, nothing is stored, and there is no account to make.
+          </p>
+        </div>
+      </section>
+
+      <section class="section" aria-labelledby="how-it-works">
+        <p class="num" aria-hidden="true">02</p>
+        <div class="section-body">
+          <h2 class="label" id="how-it-works">How it works</h2>
+          <ol class="pieces">
+            <li>
+              <p class="tab">Step 1</p>
+              <h3>Open a pattern</h3>
+              <p>Vector lines, no fills.</p>
+            </li>
+            <li>
+              <p class="tab">Step 2</p>
+              <h3>Print the sheet</h3>
+              <p>Letter, at 100%, checked once.</p>
+            </li>
+            <li>
+              <p class="tab">Step 3</p>
+              <h3>Cast it</h3>
+              <p>The camera solves the sheet; lines land.</p>
+            </li>
+            <li>
+              <p class="tab">Step 4</p>
+              <h3>Pair a phone</h3>
+              <p>Camera on the phone; view on the screen.</p>
+            </li>
+          </ol>
+        </div>
+      </section>
+
+      <section class="section" aria-labelledby="field-notes">
+        <p class="num" aria-hidden="true">03</p>
+        <div class="section-body">
+          <h2 class="label" id="field-notes">Field notes</h2>
+          <p>
+            About 1/64 in at the marker, looser at the far corner, and a draped cloth breaks the
+            maths. Cast on a flat surface in good light, and check the printed sheet with a real
+            ruler once.
+          </p>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <p><a class="footer-cta" href="/app/">Open a pattern →</a></p>
+      <p class="meta-strong">No account · nothing stored</p>
+      <p class="legal">
+        <a href="https://github.com/therebelrobot/patterncast">Unlicense</a> ·
+        <a href="https://github.com/therebelrobot/patterncast">Source</a> ·
+        <a href="https://www.instagram.com/patterncastnet/" rel="noopener noreferrer" target="_blank">Instagram</a> ·
+        <a href="https://www.tiktok.com/@patterncastnet" rel="noopener noreferrer" target="_blank">TikTok</a>
+      </p>
+    </footer>
   </body>
 </html>

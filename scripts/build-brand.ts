@@ -208,7 +208,10 @@ export function family(): Array<[string, string]> {
   ]
   return [
     ...files.map(([file, body]) => [`brand/${file}`, body] as [string, string]),
-    ['client/public/favicon.svg', favicon]
+    ['client/public/favicon.svg', favicon],
+    // The landing hero draws the wordmark as a mask so it inherits currentColor and cannot
+    // reflow when a font fails to load. It is a copy of the brand source, not a second drawing.
+    ['client/public/patterncast-wordmark.svg', svg(attrs(WORDMARK_SVG, 'viewBox'), wordmarkBody, null)]
   ]
 }
 

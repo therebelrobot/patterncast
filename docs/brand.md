@@ -27,6 +27,8 @@ Three sources are drawn by hand; everything else is built from them.
 | `brand/patterncast-avatar-16.svg` | built — the same avatar on the 16-unit bracket drawing, for tiles under 48 px |
 | `brand/avatar/*.png` | rasterised from the two above — square and circle, 1024 / 512 / 400 / 180, plus 48 / 32 on the 16-unit drawing |
 | `client/public/favicon.svg` | built — the tab icon, scheme-aware |
+| `client/public/patterncast-wordmark.svg` | built — a copy of the wordmark for the landing hero, drawn under a mask so it takes `currentColor` |
+| `client/public/og.png` | built — the 1200×630 social preview, rendered from `brand/og-card.html` |
 | `client/public/favicon.ico`, `apple-touch-icon.png`, `icon-192.png`, `icon-512.png`, `icon-maskable-512.png` | rasterised from the above |
 | `brand/OFL-WorkSans.txt` | the licence the wordmark is drawn under |
 
@@ -36,6 +38,35 @@ source drifts from the numbers that script assumes.
 The raster set is the one step with no script: the SVGs are rendered by a browser at exact
 pixel sizes (180 / 192 / 512 / 512 maskable, and 16+32+48 for the `.ico`), which keeps the
 antialiasing honest. Re-do it by hand if the art changes.
+
+The social preview is the same way. `brand/og-card.html` is the source of
+`client/public/og.png`; to re-render it, copy the card into `client/public/` while the dev server
+runs (the wordmark mask is served from `/patterncast-wordmark.svg`), screenshot at **1200×630**,
+and delete the copy. `test/copy-units.test.ts` fails if the PNG is not that size, because the
+`og:image:width` and `og:image:height` tags say it is.
+
+## Tokens
+
+Colour, type, spacing and radius are tokens, and the source of truth is `client/tokens.css`. The
+same set lives in Penpot as the `brand` token set in **`Patterncast — Marketing site`** (project
+`patterncast`); change one and change the other.
+
+| Token | Light | Dark | Used for |
+|---|---|---|---|
+| `--ink` | `#16161a` | `#f2f1ee` | text, the mark, the ink fields |
+| `--paper` | `#fbfaf7` | `#16161a` | the page, reversed text |
+| `--muted` | `#6b6b76` | `#9a9aa4` | secondary copy, labels |
+| `--line` | `#e2e0da` | `#2b2b31` | hairlines, rules |
+
+Type: `--font-sans` and `--font-mono` for the system stacks — no webfont ships, so nothing reflows
+when a font fails to load and the wordmark is an outline, not a glyph. The size ladder is
+`--text-label` 10 px · `--text-note` 13 px · `--text-body` 14 px · `--text-base` 16 px ·
+`--text-lede` 17 px · `--text-h2` 22 px · `--text-h1` 44 px · `--text-numeral` 64 px. Spacing is
+`--space-1` … `--space-7` on 4 / 8 / 12 / 16 / 24 / 32 / 48.
+
+**Imperial and Letter are the defaults, in copy as well as code.** Lengths read in inches, the
+sheet is Letter at 100%, and metric is offered rather than assumed. A millimetre figure on the
+landing page is a failure, not a style choice: `test/copy-units.test.ts` enforces it.
 
 ## The internal unit
 
