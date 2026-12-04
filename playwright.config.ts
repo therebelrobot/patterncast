@@ -25,7 +25,13 @@ export default defineConfig({
     baseURL: `http://127.0.0.1:${APP_PORT}`,
     viewport: { width: 390, height: 844 },
     launchOptions: {
-      args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream']
+      // `--disable-gpu` is what lets a video frame reach a screenshot in this setup; without it the
+      // cast photographs as a black rectangle. The fake device supplies the picture.
+      args: [
+        '--use-fake-ui-for-media-stream',
+        '--use-fake-device-for-media-stream',
+        '--disable-gpu'
+      ]
     }
   },
   webServer: {
