@@ -14,7 +14,7 @@
     <title>patterncast — cast a sewing pattern onto cloth at 1:1</title>
     <meta
       name="description"
-      content="Open a PDF sewing pattern, print one calibration sheet, and cast the lines onto your fabric at true size through a phone camera. No account, nothing uploaded."
+      content="Open a PDF sewing pattern, print one calibration sheet, and cast the lines onto your fabric at true size through a phone camera. No projector needed, no account, nothing uploaded."
     />
     <link rel="canonical" href="https://patterncast.net/" />
 
@@ -24,7 +24,7 @@
     <meta property="og:title" content="patterncast — cast a sewing pattern onto cloth at 1:1" />
     <meta
       property="og:description"
-      content="Open a PDF pattern, print the calibration sheet, cut where the lines fall. A cutting guide at true size, through a camera you already have."
+      content="Open a PDF pattern, print the calibration sheet, cut where the lines fall. A cutting guide at true size, through a camera you already have. No projector needed."
     />
     <meta property="og:image" content="https://patterncast.net/og.png" />
     <meta property="og:image:width" content="1200" />
@@ -35,7 +35,7 @@
     <meta name="twitter:title" content="patterncast — cast a sewing pattern onto cloth at 1:1" />
     <meta
       name="twitter:description"
-      content="Open a PDF pattern, print the calibration sheet, cut where the lines fall. No account, nothing uploaded."
+      content="Open a PDF pattern, print the calibration sheet, cut where the lines fall. No projector needed, no account, nothing uploaded."
     />
     <meta name="twitter:image" content="https://patterncast.net/og.png" />
 
@@ -62,7 +62,16 @@
       </h1>
 
       <p class="tagline">Your pattern, drawn on the cloth you are about to cut.</p>
+      <p class="qualifier">
+        No projector needed: a phone camera, one printed sheet, and the cloth in front of you.
+      </p>
       <p><a class="button" href="/app/">Open a pattern</a></p>
+      <div class="elsewhere">
+        <span>Already own a projector?</span>
+        <a href="https://www.patternprojector.com/en" target="_blank" rel="noopener noreferrer"
+          >Pattern Projector is the better fit.</a
+        >
+      </div>
     </header>
 
     <main>
@@ -77,8 +86,48 @@
         </div>
       </section>
 
-      <section class="section" aria-labelledby="how-it-works">
+      <section class="section" aria-labelledby="projector-or-camera">
         <p class="num" aria-hidden="true">02</p>
+        <div class="section-body">
+          <h2 class="label" id="projector-or-camera">Projector or camera</h2>
+          <p>
+            patterncast uses the phone you already have as the camera, and it needs no projector at
+            all. If you own one, there is a better fit for that rig.
+          </p>
+
+          <div class="paths">
+            <div class="path">
+              <h3>Already own a projector?</h3>
+              <p>
+                Pattern Projector is a free, open-source web app that calibrates against a cutting
+                mat and projects the pattern from above.
+              </p>
+              <p>
+                <a
+                  class="path-link"
+                  href="https://www.patternprojector.com/en"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  >Open Pattern Projector</a
+                >
+              </p>
+              <p class="path-note">A separate, independently made project.</p>
+            </div>
+
+            <div class="path">
+              <h3>No projector?</h3>
+              <p>
+                This is the tool for you. It needs a phone camera and a printed calibration sheet,
+                and optionally a second device, so the camera can stay over the cloth while you look
+                at the screen.
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="section" aria-labelledby="how-it-works">
+        <p class="num" aria-hidden="true">03</p>
         <div class="section-body">
           <h2 class="label" id="how-it-works">How it works</h2>
           <ol class="pieces">
@@ -107,7 +156,7 @@
       </section>
 
       <section class="section" aria-labelledby="field-notes">
-        <p class="num" aria-hidden="true">03</p>
+        <p class="num" aria-hidden="true">04</p>
         <div class="section-body">
           <h2 class="label" id="field-notes">Field notes</h2>
           <p>
@@ -121,9 +170,9 @@
 
     <footer class="site-footer">
       <p><a class="footer-cta" href="/app/">Open a pattern →</a></p>
-      <p class="meta-strong">No account · nothing stored</p>
+      <p class="meta-strong">Free · no account · nothing stored · open source</p>
       <p class="legal">
-        <a href="https://github.com/therebelrobot/patterncast">Unlicense</a> ·
+        <a href="https://github.com/therebelrobot/patterncast/blob/main/LICENSE">Unlicense</a> ·
         <a href="https://github.com/therebelrobot/patterncast">Source</a> ·
         <a href="https://www.instagram.com/patterncastnet/" rel="noopener noreferrer" target="_blank">Instagram</a> ·
         <a href="https://www.tiktok.com/@patterncastnet" rel="noopener noreferrer" target="_blank">TikTok</a>
