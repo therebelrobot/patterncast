@@ -142,6 +142,13 @@ The reasoning, with sources, is in [`research-webrtc.md`](research-webrtc.md).
 - **boltbook integration in this repo.** The "export to patterncast" action lives in boltbook
   and hands a stored PDF over; patterncast accepts a PDF directly and does not depend on it.
 
+## Beyond v1 — the feature path
+
+v1 is the floor. The features that turn it into a tool used on every project — whole-pattern
+ingest, cast controls, cutting aids, translation and offline use — are sequenced with their
+dependencies in [`features.md`](features.md). Each is an open issue, and the path says what
+depends on what and why the order is that order.
+
 ## Brand assets — what is left open
 
 The social avatar ships (see [`brand.md`](brand.md)), with two things deliberately not done. They are

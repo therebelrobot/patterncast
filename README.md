@@ -34,7 +34,8 @@ through the camera — as a cutting guide, honest about its limits
 the camera over the cloth, the other is in your hand with the live view and the overlay, paired over
 WebRTC and authenticated by fingerprint ([#6](https://github.com/therebelrobot/patterncast/issues/6),
 [#7](https://github.com/therebelrobot/patterncast/issues/7)). The plan is in
-[`docs/v1-plan.md`](docs/v1-plan.md), and each item was an issue.
+[`docs/v1-plan.md`](docs/v1-plan.md), and each item was an issue. What comes after v1 is
+sequenced in [`docs/features.md`](docs/features.md).
 
 Not in v1: multi-viewer, any storage, and sending the pattern to the rig — the device in your hand
 is the one with the pattern on it.
@@ -261,6 +262,7 @@ and the safeguards are in [`docs/operations.md`](docs/operations.md).
 | Document | What it answers |
 |---|---|
 | [`docs/v1-plan.md`](docs/v1-plan.md) | what v1 is, in order, and the decisions behind it |
+| [`docs/features.md`](docs/features.md) | the features after v1, sequenced by dependency |
 | [`docs/research-webrtc.md`](docs/research-webrtc.md) | why the rig works this way, with sources |
 | [`docs/pairing.md`](docs/pairing.md) | the code, the fingerprint, the window, and what the Worker keeps |
 | [`docs/operations.md`](docs/operations.md) | cost, safeguards, and the account checklist |

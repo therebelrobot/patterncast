@@ -73,7 +73,9 @@ when nothing else works.
 
 ## Not here
 
-- **Multi-viewer.** Two devices, one room — the cap is in the Worker.
+- **Multi-viewer.** Two devices, one room — the cap is in the Worker. A third shared desktop is
+  explored in [#62](https://github.com/therebelrobot/patterncast/issues/62); it would change the
+  cap and needs a design pass before any code.
 - **Stereo or depth.** One camera, one flat plane; the flat-surface caveat from #4 still stands.
 - **Sending the pattern to the rig.** See above.
 - **Recording.** Nothing is stored, on either device.
