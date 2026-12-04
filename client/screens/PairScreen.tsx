@@ -80,6 +80,13 @@ export function PairScreen({
 
   const remaining = session.expiresAt ? Math.max(0, session.expiresAt - now) : 0
 
+  // The way out of an outage: clear the failed pairing first, or the Cast tab would open a dead
+  // remote view instead of this device's own camera.
+  const useAlone = (): void => {
+    stopSession()
+    onOpenCast()
+  }
+
   return (
     <section className="pair">
       {session.role === null && choosing === 'none' && (
@@ -122,6 +129,7 @@ export function PairScreen({
           session={session}
           remaining={remaining}
           copied={copied}
+          onUseAlone={useAlone}
           onCopy={async () => {
             if (!session.link) return
             try {
@@ -141,6 +149,7 @@ export function PairScreen({
           code={codeInput}
           onChange={setCodeInput}
           onOpenCast={onOpenCast}
+          onUseAlone={useAlone}
         />
       )}
     </section>
@@ -151,17 +160,21 @@ function RigPanel({
   session,
   remaining,
   copied,
-  onCopy
+  onCopy,
+  onUseAlone
 }: {
   readonly session: SessionState
   readonly remaining: number
   readonly copied: boolean
   readonly onCopy: () => void
+  readonly onUseAlone: () => void
 }) {
   const code = session.ticket?.code
   const fingerprint = session.ticket?.fingerprint
   const qr = session.link ? qrPath(session.link) : null
   const showTicket = session.status === 'opening' || session.status === 'waiting'
+  // A new code would fail the same way: the Worker is not there, so offer the camera that is.
+  const unavailable = session.signalling === 'unavailable'
 
   return (
     <>
@@ -203,9 +216,15 @@ function RigPanel({
       )}
 
       <div className="pair-actions">
-        <button type="button" className="primary" onClick={() => void startRig()}>
-          New code
-        </button>
+        {unavailable ? (
+          <button type="button" className="primary" onClick={onUseAlone}>
+            Use this device alone
+          </button>
+        ) : (
+          <button type="button" className="primary" onClick={() => void startRig()}>
+            New code
+          </button>
+        )}
         <button type="button" className="link" onClick={() => stopSession()}>
           Stop
         </button>
@@ -226,14 +245,18 @@ function HandheldPanel({
   session,
   code,
   onChange,
-  onOpenCast
+  onOpenCast,
+  onUseAlone
 }: {
   readonly session: SessionState
   readonly code: string
   readonly onChange: (code: string) => void
   readonly onOpenCast: () => void
+  readonly onUseAlone: () => void
 }) {
-  const retry = session.status === 'failed' || session.status === 'ended'
+  const unavailable = session.signalling === 'unavailable'
+  // A failed typed code is worth retrying; an outage is not, so the form stays away.
+  const retry = (session.status === 'failed' && !unavailable) || session.status === 'ended'
 
   return (
     <>
@@ -287,6 +310,11 @@ function HandheldPanel({
 
       {session.status !== 'live' && session.status !== 'confirm' && (
         <div className="pair-actions">
+          {unavailable && (
+            <button type="button" className="primary" onClick={onUseAlone}>
+              Use this device alone
+            </button>
+          )}
           <button type="button" className="link" onClick={() => stopSession()}>
             Back
           </button>

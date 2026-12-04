@@ -44,6 +44,16 @@ const ROOM_PATH = /^\/room\/([0-9a-z]{24})$/
 /** Where TURN credentials are minted on request. */
 const TURN_PATH = '/turn'
 
+/**
+ * A cheap `GET` that answers whether this Worker is running at all.
+ *
+ * A failed WebSocket upgrade exposes no HTTP status to the client — a spent quota, a deploy, a
+ * DNS failure and a room refusing a code all look identical from the browser. So when the handshake
+ * fails the client asks here instead of guessing, and only blames the code if this answers healthy
+ * ([#68](https://github.com/therebelrobot/patterncast/issues/68)).
+ */
+const HEALTH_PATH = '/health'
+
 /** The room's internal route for reserving one credential; not reachable from outside the Worker. */
 const TURN_RESERVE_PATH = '/__turn'
 
@@ -180,6 +190,11 @@ export class Room {
   }
 }
 
+/** The kill switch, read the same way everywhere. `"false"` (any case) means the relay is off. */
+function relayOn(env: Env): boolean {
+  return (env.RELAY_ENABLED ?? '').toLowerCase() !== 'false'
+}
+
 /** Whether a request is allowed by the origin allow-list. No `Origin` (a non-browser) passes. */
 function originAllowed(request: Request, allowed: string | undefined): boolean {
   const list = (allowed ?? '')
@@ -207,14 +222,27 @@ function corsHeaders(request: Request): Record<string, string> {
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
-    if ((env.RELAY_ENABLED ?? '').toLowerCase() === 'false') {
-      return new Response('relay disabled', { status: 503 })
-    }
     if (!originAllowed(request, env.ALLOWED_ORIGINS)) {
       return new Response('forbidden', { status: 403 })
     }
 
     const url = new URL(request.url)
+
+    // Health reports the relay's state rather than hiding behind it: a switched-off relay is a
+    // working Worker with the door shut, and the caller needs to tell that from a dead one.
+    if (url.pathname === HEALTH_PATH) {
+      return Response.json(
+        { ok: true, relay: relayOn(env) ? 'enabled' : 'disabled' },
+        {
+          // A cached health answer would outlive the outage it is meant to report.
+          headers: { 'Cache-Control': 'no-store', ...corsHeaders(request) }
+        }
+      )
+    }
+
+    if (!relayOn(env)) {
+      return new Response('relay disabled', { status: 503 })
+    }
 
     if (url.pathname === TURN_PATH) {
       if (request.method === 'OPTIONS') {

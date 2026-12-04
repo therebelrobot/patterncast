@@ -18,6 +18,13 @@ export interface RoomEvents {
   onSignal?(payload: unknown): void
   /** The socket is gone, with a reason fit to show a person. */
   onClosed(reason: string): void
+  /**
+   * The handshake never completed. The browser hides why — a dead Worker, a spent quota and a room
+   * refusing a code all look the same — so the caller owns the outcome and asks `/health` before
+   * blaming anything (`client/signalling.ts`). Once this fires, the socket's own `close` says
+   * nothing more.
+   */
+  onUnreachable(): void
 }
 
 export interface RoomSession {
@@ -51,7 +58,11 @@ export async function connectRoom(options: ConnectOptions): Promise<RoomSession>
     if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify(hello))
   }
 
-  socket.addEventListener('open', sendHello)
+  let opened = false
+  socket.addEventListener('open', () => {
+    opened = true
+    sendHello()
+  })
 
   socket.addEventListener('message', (event) => {
     let message: SignalMessage
@@ -90,10 +101,23 @@ export async function connectRoom(options: ConnectOptions): Promise<RoomSession>
     options.onClosed(reason)
   }
 
-  socket.addEventListener('close', () => reportClosed('The connection to the pairing room closed.'))
-  socket.addEventListener('error', () =>
-    reportClosed('Could not reach the pairing room. The code may have expired, or already be in use.')
-  )
+  // A socket that opened and then closed was a working room that dropped: say that. A socket that
+  // never opened could be anything — a dead Worker, a spent quota, a refused code — so the caller
+  // decides. Browsers disagree on whether a failed handshake emits `error`, `close`, or both.
+  const unreachable = (): void => {
+    if (closed) return
+    closed = true
+    options.onUnreachable()
+  }
+
+  socket.addEventListener('close', () => {
+    if (opened) reportClosed('The connection to the pairing room closed.')
+    else unreachable()
+  })
+  socket.addEventListener('error', () => {
+    if (opened) reportClosed('The connection to the pairing room closed.')
+    else unreachable()
+  })
 
   return {
     send(message) {

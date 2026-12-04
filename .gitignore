@@ -11,3 +11,7 @@ client/public/pdfjs/
 
 # Screenshot scratch from playwright-cli
 .playwright-cli/
+
+# Playwright: reports and per-test output from `npm run test:browser`
+test-results/
+playwright-report/
