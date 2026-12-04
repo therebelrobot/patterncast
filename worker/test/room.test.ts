@@ -10,7 +10,9 @@ import { deriveRoom, generateCode } from '../../shared/ticket'
  * Two peers reach a room and exchange frames, a third is turned away, and whatever the peers send
  * arrives verbatim — the Worker reads nothing. Admission is covered too: a room must be the
  * derivation of the code presented with it, it pairs exactly once, and the abuse guards of #21
- * (kill switch, origin allow-list, frame cap, rate limit) still hold. The TURN endpoint is checked
+ * (kill switch, origin allow-list, frame cap, rate limit) still hold. `/health` is checked on each
+ * side of the kill switch and the origin allow-list, because that answer is what keeps the client
+ * from blaming a code for an outage (#68). The TURN endpoint is checked
  * in its unconfigured state; the window *expiry* is a clock rule, tested in `roomGate.test.ts`
  * rather than by waiting ten minutes.
  *
@@ -220,6 +222,19 @@ test('a non-upgrade request is refused, and only a code-derived room exists', as
   )
 })
 
+test('health answers whether the Worker is up at all', async (t) => {
+  if (!mf) return t.skip('workerd is unavailable in this environment')
+
+  const response = await mf.dispatchFetch('http://localhost/health', {
+    headers: { Origin: 'https://app.example' }
+  })
+  assert.equal(response.status, 200)
+  // A cached answer would outlive the outage it reports.
+  assert.equal(response.headers.get('Cache-Control'), 'no-store')
+  assert.equal(response.headers.get('Access-Control-Allow-Origin'), 'https://app.example')
+  assert.deepEqual(await response.json(), { ok: true, relay: 'enabled' })
+})
+
 test('a frame larger than the cap closes the sender', async (t) => {
   if (!mf) return t.skip('workerd is unavailable in this environment')
 
@@ -267,6 +282,12 @@ test('the relay can be switched off', async (t) => {
     assert.equal(response.status, 503)
     // The kill switch stops the bill, so it stops credential minting too.
     assert.equal((await instance.dispatchFetch('http://localhost/turn')).status, 503)
+
+    // The Worker still answers health, and says which side of the switch it is on: a closed door
+    // is not a dead server, and a client that cannot tell them apart blames the code (#68).
+    const health = await instance.dispatchFetch('http://localhost/health')
+    assert.equal(health.status, 200)
+    assert.deepEqual(await health.json(), { ok: true, relay: 'disabled' })
   } finally {
     await disposeQuietly(instance)
   }
@@ -281,6 +302,25 @@ test('a disallowed origin is refused, an allowed one is not', async (t) => {
       headers: { Upgrade: 'websocket', Origin: 'https://evil.example' }
     })
     assert.equal(denied.status, 403)
+
+    // Health sits behind the same door: a page that may not pair must not be told the Worker is
+    // fine, or it would blame the code for a configuration refusal.
+    assert.equal(
+      (
+        await instance.dispatchFetch('http://localhost/health', {
+          headers: { Origin: 'https://evil.example' }
+        })
+      ).status,
+      403
+    )
+    assert.equal(
+      (
+        await instance.dispatchFetch('http://localhost/health', {
+          headers: { Origin: 'https://ok.example' }
+        })
+      ).status,
+      200
+    )
 
     const allowed = await instance.dispatchFetch(room.url, {
       headers: { Upgrade: 'websocket', Origin: 'https://ok.example' }
