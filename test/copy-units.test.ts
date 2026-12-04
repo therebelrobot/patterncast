@@ -81,6 +81,61 @@ test('the footer links the same accounts as the app', () => {
 })
 
 /**
+ * Who the page is for (#69). A visitor who owns a projector is the most likely person to search for
+ * this, and the most likely to be in the wrong place. The page has to say so before they commit to
+ * a rig, recommend the tool that does fit, and make no claim of affiliation with it.
+ */
+test('the landing page says who it is for, and points projector owners elsewhere', () => {
+  assert.match(landing, /no projector needed/i, 'The hero says it above the fold.')
+  assert.match(landing, /Pattern Projector/, 'Name the recommended tool, not only its URL.')
+  assert.match(
+    landing,
+    /href="https:\/\/www\.patternprojector\.com\/en"[^>]*rel="noopener noreferrer"/,
+    'The outbound link opens in a new tab and cannot reach back into this page.'
+  )
+  assert.match(
+    landing,
+    /independently made/i,
+    'A recommendation is not an affiliation; the page says the other project is separate.'
+  )
+})
+
+test('the landing page states the deal in its own voice', () => {
+  for (const [claim, pattern] of [
+    ['free', /\bfree\b/i],
+    ['no account', /no account/i],
+    ['nothing stored', /nothing stored/i],
+    ['open source', /open source/i]
+  ] as const) {
+    assert.match(landing, pattern, `The page has to say "${claim}" itself, not only link to it.`)
+  }
+  // The licence link goes to the licence, not to the repository root.
+  assert.match(
+    landing,
+    /href="https:\/\/github\.com\/therebelrobot\/patterncast\/blob\/main\/LICENSE"/,
+    'The licence is linked where it can be read.'
+  )
+})
+
+test('the landing page sells nothing', () => {
+  assert.doesNotMatch(landing, /<form\b/i, 'There is no email capture and nothing to submit.')
+  assert.doesNotMatch(
+    landing,
+    /\b(?:pricing|plans|free trial|subscribe|newsletter|sign up|testimonials?)\b/i,
+    'This is one person’s tool, given away: no commercial framing belongs on the page.'
+  )
+})
+
+test('the field notes keep the honesty about accuracy', () => {
+  assert.match(landing, /1\/64 in at the marker/, 'The measured error stays on the page.')
+  assert.match(
+    landing,
+    /draped cloth breaks the\s+maths/i,
+    'Camera casting is not the same as an overhead projector; the caveat stays.'
+  )
+})
+
+/**
  * The landing page's accessibility and performance claim is measured here rather than asserted in
  * a PR description. Lighthouse itself is not installed on this machine, so these are the parts of
  * its audit that can be checked offline and deterministically: no JavaScript to parse, no request
@@ -128,18 +183,22 @@ test('the landing page ships no JavaScript', () => {
 })
 
 test('the landing page makes no request it does not own', () => {
-  // Absolute URLs are allowed in metadata (canonical, og:*, twitter:*), which the browser does not
-  // fetch. Any other absolute reference would be a request to someone else's server.
+  // Metadata URLs are not fetched (canonical, og:*, twitter:*), and a link to another project is a
+  // navigation, not a request: nothing loads from patternprojector.com until someone clicks. Any
+  // other absolute reference would be an asset served by someone else's server.
   const references = [...landing.matchAll(/(?:src|href)="(https?:\/\/[^"]+)"/g)].map((m) => m[1]!)
-  const metadata = new Set([
+  const allowed = new Set([
     'https://patterncast.net/',
     'https://patterncast.net/og.png',
     'https://github.com/therebelrobot/patterncast',
+    'https://github.com/therebelrobot/patterncast/blob/main/LICENSE',
+    // Recommended, not embedded: a link is not a request (see #69).
+    'https://www.patternprojector.com/en',
     'https://www.instagram.com/patterncastnet/',
     'https://www.tiktok.com/@patterncastnet'
   ])
   assert.deepEqual(
-    references.filter((url) => !metadata.has(url)),
+    references.filter((url) => !allowed.has(url)),
     [],
     'A link is fine; an asset from another origin is a network request the page promised not to make.'
   )

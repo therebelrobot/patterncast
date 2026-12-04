@@ -129,6 +129,35 @@
   line-height: 1.45;
 }
 
+/* The qualifying line: who this is for, before the CTA and quieter than it. */
+.qualifier {
+  position: relative;
+  max-width: 24rem;
+  margin: var(--space-3) 0 0;
+  opacity: 0.85;
+}
+
+/* The quiet way out for a projector owner, without making them scroll to find it. */
+.elsewhere {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--space-2);
+  max-width: 26rem;
+  margin: var(--space-2) 0 0;
+  font-size: var(--text-note);
+  opacity: 0.85;
+}
+
+.elsewhere a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+
 .button {
   display: inline-flex;
   align-items: center;
@@ -147,7 +176,9 @@
 
 .button:focus-visible,
 .footer-cta:focus-visible,
-.legal a:focus-visible {
+.legal a:focus-visible,
+.elsewhere a:focus-visible,
+.path-link:focus-visible {
   outline: 2px solid currentColor;
   outline-offset: 2px;
 }
@@ -229,6 +260,51 @@
   color: var(--muted);
 }
 
+/* --- the two rigs: a projector, or the phone you already have ----------- */
+
+.paths {
+  display: grid;
+  gap: var(--space-3);
+  margin-top: var(--space-3);
+}
+
+.path {
+  padding: var(--space-3) var(--space-4);
+  border: var(--rule) dashed var(--ink);
+  border-radius: var(--radius-sm);
+}
+
+.path h3 {
+  margin: 0 0 var(--space-1);
+  font-size: var(--text-lede);
+  font-weight: 600;
+}
+
+.path p {
+  margin: 0 0 var(--space-2);
+  color: var(--muted);
+}
+
+.path p:last-child {
+  margin-bottom: 0;
+}
+
+.path .path-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 var(--space-4);
+  border: var(--rule) solid currentColor;
+  border-radius: var(--radius-sm);
+  color: var(--ink);
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.path-note {
+  font-size: var(--text-note);
+}
+
 /* --- footer: the second cast ------------------------------------------- */
 
 .site-footer {
@@ -285,5 +361,11 @@
 
   .num {
     font-size: 6rem;
+  }
+
+  /* The two rigs sit side by side, so the choice reads as a choice. */
+  .paths {
+    grid-template-columns: 1fr 1fr;
+    align-items: start;
   }
 }
