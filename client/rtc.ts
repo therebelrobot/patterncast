@@ -62,13 +62,22 @@ export function iceServersFrom(body: unknown): RTCIceServer[] {
   return servers
 }
 
-/** Fetches TURN credentials from the Worker. Any failure means STUN alone, never no connection. */
+/**
+ * Fetches TURN credentials from the Worker, for the room this pairing's code names.
+ *
+ * A credential is minted for a live room, not for any caller: without the code the Worker refuses,
+ * and the room caps how many it will mint. Any failure means STUN alone, never no connection.
+ */
 export async function fetchIceServers(
   signalUrl: string,
+  code: string,
   fetchImpl: typeof fetch = fetch
 ): Promise<RTCIceServer[]> {
+  if (!code) return [...STUN_ONLY]
   try {
-    const response = await fetchImpl(`${signalUrl.replace(/\/+$/, '')}/turn`)
+    const response = await fetchImpl(
+      `${signalUrl.replace(/\/+$/, '')}/turn?code=${encodeURIComponent(code)}`
+    )
     if (!response.ok) return [...STUN_ONLY]
     return iceServersFrom(await response.json())
   } catch {

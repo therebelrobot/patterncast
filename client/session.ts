@@ -229,7 +229,7 @@ async function offerToPeer(): Promise<void> {
   if (link || !camera) return
   try {
     const id = await getIdentity()
-    const iceServers = await fetchIceServers(SIGNAL_URL)
+    const iceServers = await fetchIceServers(SIGNAL_URL, state.ticket?.code ?? '')
     link = createLink({
       role: 'rig',
       identity: id,
@@ -385,7 +385,7 @@ async function answerOffer(sdp: string): Promise<void> {
   pendingOffer = null
   try {
     const id = await getIdentity()
-    const iceServers = await fetchIceServers(SIGNAL_URL)
+    const iceServers = await fetchIceServers(SIGNAL_URL, state.ticket?.code ?? '')
     link = createLink({
       role: 'handheld',
       identity: id,

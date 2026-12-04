@@ -1,7 +1,7 @@
 import type { SignalMessage } from '../../shared/protocol'
 import { TICKET_TTL_MS, deriveRoom } from '../../shared/ticket'
 import { closeFrame } from './close'
-import { MAX_PEERS, RECORD_KEY, admit } from './roomGate'
+import { MAX_PEERS, RECORD_KEY, admit, reserveTurn } from './roomGate'
 import type { RoomRecord } from './roomGate'
 import { iceServers } from './turn'
 import type { TurnEnv } from './turn'
@@ -20,8 +20,8 @@ import type { TurnEnv } from './turn'
  *
  * It is built to be reachable by strangers, so the cheap guards against abuse are here as well as
  * in account configuration ([#21](https://github.com/therebelrobot/patterncast/issues/21)):
- * a `RELAY_ENABLED` kill switch, an origin allow-list, a frame-size cap, a message rate limit, and
- * a pairing window.
+ * a `RELAY_ENABLED` kill switch, an origin allow-list, a frame-size cap, a message rate limit, a
+ * pairing window, and a per-room TURN cap.
  */
 
 export interface Env extends TurnEnv {
@@ -43,6 +43,9 @@ const ROOM_PATH = /^\/room\/([0-9a-z]{24})$/
 
 /** Where TURN credentials are minted on request. */
 const TURN_PATH = '/turn'
+
+/** The room's internal route for reserving one credential; not reachable from outside the Worker. */
+const TURN_RESERVE_PATH = '/__turn'
 
 /** SDP and ICE candidates are small; anything larger is not signalling. */
 const MAX_FRAME_BYTES = 64 * 1024
@@ -71,6 +74,19 @@ export class Room {
   }
 
   async fetch(request: Request): Promise<Response> {
+    // One credential per request, counted in the same record the alarm deletes. The Worker asks
+    // here before it mints anything; the route is internal, so an outside caller cannot reach it.
+    if (new URL(request.url).pathname === TURN_RESERVE_PATH) {
+      const now = Date.now()
+      const record = await this.ctx.storage.get<RoomRecord>(RECORD_KEY)
+      const permitted = reserveTurn(record, this.ctx.getWebSockets().length, now)
+      if (!permitted.ok) {
+        return new Response(permitted.reason, { status: permitted.status })
+      }
+      await this.ctx.storage.put(RECORD_KEY, permitted.record)
+      return new Response(null, { status: 204 })
+    }
+
     if (request.headers.get('Upgrade') !== 'websocket') {
       return new Response('expected a websocket upgrade', { status: 426 })
     }
@@ -203,6 +219,22 @@ export default {
     if (url.pathname === TURN_PATH) {
       if (request.method === 'OPTIONS') {
         return new Response(null, { status: 204, headers: corsHeaders(request) })
+      }
+      // A credential belongs to a pairing, not to whoever asks. The code names a room; the room
+      // says whether it is live and has not spent its cap.
+      const code = url.searchParams.get('code') ?? ''
+      const turnRoom = await deriveRoom(code)
+      if (!turnRoom) {
+        return new Response('not a room', { status: 403, headers: corsHeaders(request) })
+      }
+      const reserved = await env.ROOMS.get(env.ROOMS.idFromName(turnRoom)).fetch(
+        new Request(`https://room${TURN_RESERVE_PATH}`, { method: 'POST' })
+      )
+      if (!reserved.ok) {
+        return new Response(await reserved.text(), {
+          status: reserved.status,
+          headers: corsHeaders(request)
+        })
       }
       const servers = await iceServers(env)
       return Response.json(

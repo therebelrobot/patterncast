@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { TICKET_TTL_MS } from '../../shared/ticket'
-import { MAX_PEERS, admit } from '../src/roomGate'
+import { MAX_PEERS, MAX_TURN_MINTS_PER_ROOM, admit, reserveTurn } from '../src/roomGate'
 import type { RoomRecord } from '../src/roomGate'
 
 /**
@@ -53,6 +53,39 @@ test('a device clock cannot extend the window, because the decision takes the Wo
   // A peer arriving with a wildly wrong clock is not consulted here at all.
   const justOpen = opened()
   assert.equal(admit(justOpen, 0, OPENED + TICKET_TTL_MS * 10).ok, false)
+})
+
+test('a TURN credential needs a live room with a peer in it', () => {
+  assert.deepEqual(reserveTurn(undefined, 1, OPENED), {
+    ok: false,
+    status: 403,
+    reason: 'not a live room'
+  })
+  assert.deepEqual(reserveTurn(opened(), 0, OPENED + 1), {
+    ok: false,
+    status: 403,
+    reason: 'no peer in the room'
+  })
+  assert.deepEqual(reserveTurn(opened(), 1, OPENED + TICKET_TTL_MS), {
+    ok: false,
+    status: 410,
+    reason: 'pairing window closed'
+  })
+})
+
+test('a room may mint a few credentials, then the cap refuses', () => {
+  let record: RoomRecord | undefined = opened()
+  for (let mint = 0; mint < MAX_TURN_MINTS_PER_ROOM; mint += 1) {
+    const permitted = reserveTurn(record, 1, OPENED + 1)
+    assert.equal(permitted.ok, true)
+    if (permitted.ok) record = permitted.record
+  }
+  assert.equal(record?.turnMints, MAX_TURN_MINTS_PER_ROOM)
+  assert.deepEqual(reserveTurn(record, 1, OPENED + 1), {
+    ok: false,
+    status: 429,
+    reason: 'turn credential cap reached'
+  })
 })
 
 test('a room with two sockets is full even before it is marked paired', () => {
