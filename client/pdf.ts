@@ -84,28 +84,58 @@ export async function outlinePage(
   }
 }
 
-export interface FirstPageOutline {
-  pageCount: number
-  page: PageOutline
+/** A run of PDF pages, 1-based and inclusive, as a person types it on the Pattern screen. */
+export interface PageRange {
+  readonly from: number
+  readonly to: number
 }
 
 export interface OutlineOptions {
   /** Longest side of the rendered page, in device pixels. */
-  maxDimension?: number
+  readonly maxDimension?: number
+  /** Called after each page lands, so a phone shows something moving instead of a frozen screen. */
+  readonly onProgress?: (done: number, total: number) => void
 }
 
-/** Open bytes and extract the first page in one go, closing the document afterwards. */
-export async function outlineFirstPage(
+/** How many pages a PDF has, without extracting any. */
+export async function countPages(data: ArrayBuffer): Promise<number> {
+  const { pdf, close } = await openPdf(data)
+  try {
+    return pdf.numPages
+  } finally {
+    await close().catch(() => undefined)
+  }
+}
+
+/**
+ * Open bytes and extract a range of pages, closing the document afterwards.
+ *
+ * Pages come back in reading order, each in its own page space; placing them on a grid is
+ * `client/assemble.ts`. A range outside the document is clamped rather than refused, because the
+ * range comes from a form and a number past the end is a typo, not an attack.
+ */
+export async function outlinePages(
   data: ArrayBuffer,
+  range: PageRange,
   options: OutlineOptions = {}
-): Promise<FirstPageOutline> {
+): Promise<PageOutline[]> {
   const maxDimension = options.maxDimension ?? 1600
   const { pdf, close } = await openPdf(data)
   try {
-    const page = await pdf.getPage(1)
-    const base = page.getViewport({ scale: 1 })
-    const scale = Math.min(4, Math.max(0.5, maxDimension / Math.max(base.width, base.height)))
-    return { pageCount: pdf.numPages, page: await outlinePage(pdf, 1, scale) }
+    const from = Math.max(1, Math.min(Math.floor(range.from), pdf.numPages))
+    const to = Math.max(from, Math.min(Math.floor(range.to), pdf.numPages))
+    const total = to - from + 1
+    const pages: PageOutline[] = []
+
+    for (let pageNumber = from; pageNumber <= to; pageNumber += 1) {
+      const page = await pdf.getPage(pageNumber)
+      const base = page.getViewport({ scale: 1 })
+      const scale = Math.min(4, Math.max(0.5, maxDimension / Math.max(base.width, base.height)))
+      pages.push(await outlinePage(pdf, pageNumber, scale))
+      options.onProgress?.(pages.length, total)
+    }
+
+    return pages
   } finally {
     await close().catch(() => undefined)
   }
