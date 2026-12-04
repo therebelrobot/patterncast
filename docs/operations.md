@@ -70,6 +70,27 @@ These are set in the Cloudflare dashboard, not in the repo:
 
 ## Deploy
 
+### Client
+
+The static bundle is a Cloudflare Pages project, `patterncast`: the landing at `/`, the tool at
+`/app/`. Pages answers `/app` with a `308` to `/app/`, so both spellings reach the tool.
+
+- **Every merge to `main` that passes `ci` deploys** through
+  [`.github/workflows/deploy-client.yml`](../.github/workflows/deploy-client.yml). It can also be
+  dispatched by hand from the Actions tab.
+- The workflow needs `CLOUDFLARE_API_TOKEN` with **Cloudflare Pages: Edit** (add that scope to the
+  token the Worker deploy uses) and `CLOUDFLARE_ACCOUNT_ID` as repository secrets.
+- **`VITE_SIGNAL_URL`** is a repository **variable**, not a secret: the signalling Worker's origin,
+  baked in at build time. Unset, the tool ships with pairing disabled rather than pointing at a host
+  that is not there.
+- By hand: `npm run build && npx wrangler pages deploy dist/client --project-name patterncast`.
+
+To serve it at `patterncast.net`, attach the domain in **Workers & Pages → patterncast → Custom
+domains**. The zone currently points at a Squarespace parking page, so that DNS record is the one
+the custom domain replaces.
+
+### Signalling Worker
+
 ```
 npm run worker:deploy
 ```
