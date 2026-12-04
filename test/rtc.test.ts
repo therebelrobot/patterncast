@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   STUN_ONLY,
+  fetchIceServers,
   iceServersFrom,
   readEnvelope,
   transportLabel,
@@ -42,6 +43,27 @@ test('anything that is not an envelope is dropped, not half-read', () => {
   assert.equal(readEnvelope({ kind: 'answer', sdp: 42 }), null)
   assert.equal(readEnvelope({ kind: 'candidate', candidate: 'nope' }), null)
   assert.equal(readEnvelope({ kind: 'shutdown' }), null)
+})
+
+test('TURN is requested with the pairing code, and not at all without one', async () => {
+  let called: string | null = null
+  const fetchImpl = (async (input: RequestInfo | URL) => {
+    called = String(input)
+    return Response.json({ iceServers: [] })
+  }) as typeof fetch
+
+  // No code means no request: there is no room to mint for, and STUN is enough.
+  assert.deepEqual(await fetchIceServers('https://signal.example', '', fetchImpl), [...STUN_ONLY])
+  assert.equal(called, null)
+
+  await fetchIceServers('https://signal.example/', 'ABC123', fetchImpl)
+  assert.equal(called, 'https://signal.example/turn?code=ABC123')
+
+  const denied = (async () => new Response('nope', { status: 403 })) as unknown as typeof fetch
+  assert.deepEqual(
+    await fetchIceServers('https://signal.example', 'ABC123', denied),
+    [...STUN_ONLY]
+  )
 })
 
 test('the Worker response becomes ICE servers, credentials included', () => {

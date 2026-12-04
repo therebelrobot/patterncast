@@ -293,10 +293,12 @@ test('a disallowed origin is refused, an allowed one is not', async (t) => {
   }
 })
 
-test('without a TURN key, the endpoint offers STUN and nothing else', async (t) => {
+test('without a TURN key, a live room is offered STUN and nothing else', async (t) => {
   if (!mf) return t.skip('workerd is unavailable in this environment')
 
-  const response = await mf.dispatchFetch('http://localhost/turn', {
+  const room = await newRoom()
+  const peer = await connect(mf, room.url)
+  const response = await mf.dispatchFetch(`http://localhost/turn?code=${room.code}`, {
     headers: { Origin: 'https://app.example' }
   })
   assert.equal(response.status, 200)
@@ -306,4 +308,32 @@ test('without a TURN key, the endpoint offers STUN and nothing else', async (t) 
   const body = (await response.json()) as { iceServers: Array<{ urls: unknown }> }
   assert.equal(body.iceServers.length, 1)
   assert.deepEqual(body.iceServers[0]?.urls, 'stun:stun.cloudflare.com:3478')
+  peer.close()
+})
+
+test('a TURN credential is not minted for a room nobody is in', async (t) => {
+  if (!mf) return t.skip('workerd is unavailable in this environment')
+
+  const room = await newRoom()
+  // No peer has joined, so no record exists: the code names nothing live.
+  assert.equal((await mf.dispatchFetch(`http://localhost/turn?code=${room.code}`)).status, 403)
+  assert.equal(
+    (await mf.dispatchFetch('http://localhost/turn?code=AAAAAAAAAAAA')).status,
+    403
+  )
+  assert.equal((await mf.dispatchFetch('http://localhost/turn')).status, 403)
+})
+
+test('a room may mint a few TURN credentials, then the cap refuses', async (t) => {
+  if (!mf) return t.skip('workerd is unavailable in this environment')
+
+  const room = await newRoom()
+  const peer = await connect(mf, room.url)
+  for (let mint = 0; mint < 4; mint += 1) {
+    const response = await mf.dispatchFetch(`http://localhost/turn?code=${room.code}`)
+    assert.equal(response.status, 200)
+  }
+  const capped = await mf.dispatchFetch(`http://localhost/turn?code=${room.code}`)
+  assert.equal(capped.status, 429)
+  peer.close()
 })

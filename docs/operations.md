@@ -56,6 +56,9 @@ Self-hosters who want guaranteed relay can run their own TURN.
 - **Message rate limit** (120 per 10 s per room) — a flood closes the sender (`1008`).
 - **Minimum room-name length** (16 chars) — rooms must be high-entropy, so they cannot be guessed
   or squatted.
+- **TURN per room** — `/turn` requires the pairing code, the room must still be in its window with
+  a peer connected, and it may mint at most four credentials. The count is in the room record and
+  is deleted by the same alarm ([#33](https://github.com/therebelrobot/patterncast/issues/33)).
 
 ## Before a public deploy — account checklist
 
@@ -88,12 +91,11 @@ The code is the whole product, and there is nothing to migrate — no accounts, 
 - **TURN:** optional. Run your own (for example coturn) if you want guaranteed relay, or leave it
   out and rely on direct peer-to-peer.
 
-## Still open
+## TURN
 
 TURN credentials are minted by the Worker's `/turn` endpoint, from a key that never leaves its
-environment. They are short-lived (an hour), refused while the kill switch is on, and only reach a
-client after it has asked for them — an open mint endpoint would be an open relay billed per GB.
-What is still open is the **per-room cap**: the endpoint does not yet know which room is asking, so
-a caller can mint as often as it likes within the hour. That belongs with the rig
-([#7](https://github.com/therebelrobot/patterncast/issues/7)), where a pair is one identified
-session rather than a bare HTTP request.
+environment. They are short-lived (an hour), refused while the kill switch is on, and minted only
+for a live room: the request carries the pairing code, the room must still be in its ten-minute
+window with a peer connected, and it may mint at most four credentials
+(`MAX_TURN_MINTS_PER_ROOM`). The count lives in the room's Durable Object record and is deleted by
+the same alarm, so it survives a Worker restart without outliving the room.
