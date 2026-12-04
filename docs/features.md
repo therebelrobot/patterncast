@@ -65,7 +65,11 @@ every later feature is operating on a fragment and pays the tiling cost again.
 - **#50 — assemble tiled pages.** Render the page range, place it on a columns × rows grid, apply
   the overlap, and feed one outline to the cast. This is the largest item and the one with a real
   performance risk on a phone: a six-page A4 pattern is a lot of vector geometry to hold in
-  memory. Spike it on a real layered, four-page pattern before committing to the full range.
+  memory. Spike it on a real layered, four-page pattern before committing to the full range. **The
+  spike is done** — [`spike-tiled-pages.md`](spike-tiled-pages.md): four pages cost 346 KiB and
+  under a millisecond of geometry per frame, and the work that actually matters is clipping each
+  page to its own box, because extraction ignores clip paths and a clip-style export otherwise
+  casts the whole sheet four times.
 - **#51 — choose layers.** List the PDF's optional-content groups, default to the document's own
   visible state, and filter the extracted paths. If a producer's PDF names no groups, the control
   stays hidden rather than showing an empty list.
