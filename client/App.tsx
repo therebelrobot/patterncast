@@ -30,6 +30,13 @@ export function App() {
   // to hold when they look at the cast's accuracy line. The picker stays on Calibrate; the cast
   // only reads it.
   const [unit, setUnit] = useState<UnitSystem>(DEFAULT_UNITS)
+  // The cast can take the whole screen: the header, tabs and footer step out of the picture. It
+  // belongs to the Cast step, so leaving that step leaves the mode ([#57]).
+  const [immersive, setImmersive] = useState(false)
+
+  useEffect(() => {
+    if (tab !== 'cast') setImmersive(false)
+  }, [tab])
 
   const consumeTicket = (): void => {
     setPending(null)
@@ -51,7 +58,7 @@ export function App() {
   }, [])
 
   return (
-    <main className="shell">
+    <main className={immersive ? 'shell immersive' : 'shell'}>
       <header className="no-print">
         <h1>patterncast</h1>
         <p>Open a pattern, cast it onto cloth at 1:1.</p>
@@ -73,7 +80,13 @@ export function App() {
       {tab === 'pattern' && <IngestScreen pattern={pattern} onPattern={setPattern} />}
       {tab === 'calibrate' && <CalibrationScreen unit={unit} onUnitChange={setUnit} />}
       {tab === 'cast' && (
-        <CameraScreen pattern={pattern} unit={unit} onPair={() => setTab('pair')} />
+        <CameraScreen
+          pattern={pattern}
+          unit={unit}
+          onPair={() => setTab('pair')}
+          immersive={immersive}
+          onImmersive={setImmersive}
+        />
       )}
       {tab === 'pair' && (
         <PairScreen
