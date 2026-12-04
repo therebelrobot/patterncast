@@ -479,9 +479,16 @@ header p {
   gap: 0.5rem;
   align-items: center;
   justify-content: space-between;
-  margin-top: 0.75rem;
+  margin: 0 0 0.75rem;
   color: var(--muted);
   font-size: 0.85rem;
+}
+
+.cast-source-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.9rem;
+  align-items: center;
 }
 
 .stage .camera {
@@ -829,4 +836,154 @@ header p {
   outline: 2px solid var(--ink);
   outline-offset: -2px;
   border-radius: 0.3rem;
+}
+
+/* --- fullscreen cast --- */
+
+/*
+ * The chrome-free cast (#57). The app hides its own chrome and the cast takes the viewport; the
+ * Fullscreen API only removes the browser's chrome on top, because iOS Safari will not fullscreen
+ * an arbitrary element. That is why this is a class on the shell and not a fullscreen-only layout.
+ */
+.shell.immersive {
+  max-width: none;
+  min-height: 100svh;
+  padding: 0;
+}
+
+.shell.immersive > header,
+.shell.immersive > .tabs,
+.shell.immersive > .footer {
+  display: none;
+}
+
+.cast.immersive {
+  position: fixed;
+  inset: 0;
+  margin: 0;
+  background: #000;
+}
+
+/*
+ * The picture is centred and never cropped. The video keeps its own box, because the overlay canvas
+ * shares that box exactly; stretching the video inside a larger element would slide the lines off
+ * the cloth.
+ */
+.cast.immersive .stage {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+}
+
+.cast.immersive .stage-content {
+  width: min(100%, calc(100svh * var(--stream-aspect, 1.7778)));
+  aspect-ratio: var(--stream-aspect, 1.7778);
+}
+
+.cast.immersive .stage .camera {
+  border-radius: 0;
+}
+
+.cast.immersive .stage-placeholder {
+  position: absolute;
+  inset: 0;
+  min-height: 0;
+  border: 0;
+  color: #ffffff;
+}
+
+/* Setup chrome and instructions stay in the normal view: this mode is for using the cast. */
+.cast.immersive .note,
+.cast.immersive .nudge,
+.cast.immersive .camera-picker,
+.cast.immersive .stage-chip {
+  display: none;
+}
+
+/* Controls sit over the picture so they cost no height, and step out when a tap goes idle. */
+.cast.immersive .accuracy,
+.cast.immersive .zoom-controls,
+.cast.immersive .cast-source {
+  position: absolute;
+  z-index: 5;
+  margin: 0;
+  border-radius: 0.75rem;
+  background: rgba(0, 0, 0, 0.66);
+  color: #ffffff;
+  backdrop-filter: blur(6px);
+  transition: opacity 180ms ease;
+}
+
+.cast.immersive .accuracy {
+  top: max(0.7rem, env(safe-area-inset-top));
+  left: max(0.7rem, env(safe-area-inset-left));
+  right: max(0.7rem, env(safe-area-inset-right));
+  padding: 0.45rem 0.8rem;
+  border-color: transparent;
+  font-size: 0.85rem;
+}
+
+.cast.immersive .accuracy .caveat {
+  display: none;
+}
+
+.cast.immersive .zoom-controls {
+  right: max(0.7rem, env(safe-area-inset-right));
+  bottom: calc(max(0.7rem, env(safe-area-inset-bottom)) + 3.4rem);
+  padding: 0.3rem 0.5rem;
+}
+
+.cast.immersive .zoom-controls button {
+  border-color: rgba(255, 255, 255, 0.4);
+  color: #ffffff;
+}
+
+.cast.immersive .stage-status {
+  bottom: calc(max(0.7rem, env(safe-area-inset-bottom)) + 3.4rem);
+  left: 50%;
+  right: auto;
+  width: max-content;
+  max-width: calc(100% - 1.4rem);
+  transform: translateX(-50%);
+  padding: 0.4rem 0.9rem;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.55);
+  white-space: nowrap;
+  backdrop-filter: blur(6px);
+}
+
+.cast.immersive .cast-source {
+  left: 50%;
+  right: auto;
+  bottom: max(0.7rem, env(safe-area-inset-bottom));
+  width: max-content;
+  max-width: calc(100% - 1.4rem);
+  transform: translateX(-50%);
+  justify-content: center;
+  gap: 1.1rem;
+  padding: 0.45rem 0.9rem;
+  border-radius: 999px;
+  z-index: 10;
+}
+
+.cast.immersive .cast-source .link {
+  color: #ffffff;
+}
+
+/* Idle: everything but the way out leaves the picture. */
+.cast.immersive.idle .accuracy,
+.cast.immersive.idle .zoom-controls,
+.cast.immersive.idle .stage-status {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 180ms ease, visibility 0s linear 180ms;
+}
+
+.cast.immersive.idle .cast-source {
+  opacity: 0.4;
+  transition: opacity 180ms ease;
 }

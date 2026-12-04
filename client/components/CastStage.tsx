@@ -3,6 +3,7 @@ import {
   useEffect,
   useRef,
   useState,
+  type CSSProperties,
   type PointerEvent as ReactPointerEvent,
   type ReactNode
 } from 'react'
@@ -82,6 +83,8 @@ export function CastStage({
   const [accuracy, setAccuracy] = useState<Accuracy | null>(null)
   const [nudge, setNudge] = useState<Nudge>(NO_NUDGE)
   const [view, setView] = useState<View>(NO_VIEW)
+  // The picture's own shape, so the fullscreen stage can fit it instead of guessing at 16:9.
+  const [aspect, setAspect] = useState<number | null>(null)
 
   useEffect(() => {
     nudgeRef.current = nudge
@@ -101,6 +104,9 @@ export function CastStage({
       if (overlay) {
         overlay.width = video.videoWidth
         overlay.height = video.videoHeight
+      }
+      if (video.videoWidth > 0 && video.videoHeight > 0) {
+        setAspect(video.videoWidth / video.videoHeight)
       }
     }
 
@@ -265,6 +271,11 @@ export function CastStage({
 
   const bounds = sizeOf()
   const settled = clampView(view, { width: bounds.width, height: bounds.height })
+  // The fullscreen stage fits the picture by its own shape rather than assuming a camera's 16:9.
+  const stageStyle = {
+    ...(zoomable ? { transform: viewTransform(settled) } : {}),
+    '--stream-aspect': aspect ? String(aspect) : undefined
+  } as CSSProperties
 
   return (
     <>
@@ -277,10 +288,7 @@ export function CastStage({
         onPointerCancel={endPointer}
         onPointerLeave={endPointer}
       >
-        <div
-          className="stage-content"
-          style={zoomable ? { transform: viewTransform(settled) } : undefined}
-        >
+        <div className="stage-content" style={stageStyle}>
           <video ref={videoRef} className="camera" autoPlay playsInline muted />
           <canvas ref={overlayRef} className="overlay" aria-hidden="true" />
         </div>
