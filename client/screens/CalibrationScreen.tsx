@@ -11,7 +11,6 @@ import {
 import { buildCalibrationPdf } from '../sheetPdf'
 import { printScale } from '../scale'
 import {
-  DEFAULT_UNITS,
   UNIT_LABELS,
   UNIT_SYSTEMS,
   formatLength,
@@ -36,9 +35,14 @@ import {
  * **Compensate** closes the loop: the person measures the printed ruler, and the sheet is redrawn
  * counter-scaled so the *next* print is true size on their printer — not merely reported.
  */
-export function CalibrationScreen() {
+export function CalibrationScreen({
+  unit,
+  onUnitChange
+}: {
+  readonly unit: UnitSystem
+  readonly onUnitChange: (unit: UnitSystem) => void
+}) {
   const [paper, setPaper] = useState<PaperId>(DEFAULT_PAPER)
-  const [unit, setUnit] = useState<UnitSystem>(DEFAULT_UNITS)
   const [measured, setMeasured] = useState('')
   const [correction, setCorrection] = useState(1)
 
@@ -100,7 +104,7 @@ export function CalibrationScreen() {
               key={id}
               type="button"
               aria-pressed={unit === id}
-              onClick={() => setUnit(id)}
+              onClick={() => onUnitChange(id)}
             >
               {UNIT_LABELS[id]}
             </button>

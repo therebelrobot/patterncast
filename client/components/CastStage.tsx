@@ -13,6 +13,7 @@ import { accuracyOf, type Accuracy } from '../accuracy'
 import { overlayHomography, warpPaths } from '../overlay'
 import type { Pattern } from '../pattern'
 import { FIDUCIAL_ID, FIDUCIAL_SIZE_MM } from '../sheet'
+import { DEFAULT_UNITS, formatLength, type UnitSystem } from '../units'
 import { pathFromCommands } from '../renderOutline'
 import {
   NO_VIEW,
@@ -53,6 +54,8 @@ type Status = 'starting' | 'no-marker' | 'tracking'
 export interface CastStageProps {
   readonly stream: MediaStream | null
   readonly pattern: Pattern | null
+  /** What the accuracy line reads in. Chosen once, on the Calibrate step. */
+  readonly unit?: UnitSystem
   /** Pan and zoom. Only the handheld needs it: the rig's camera is not being looked through directly. */
   readonly zoomable?: boolean
   /** What to say when the marker is not in frame — the rig's camera is somewhere else, after all. */
@@ -64,6 +67,7 @@ export interface CastStageProps {
 export function CastStage({
   stream,
   pattern,
+  unit = DEFAULT_UNITS,
   zoomable = false,
   markerHint = 'Point the camera at the calibration sheet.',
   children
@@ -352,16 +356,15 @@ export function CastStage({
       <div className={`accuracy ${accuracy?.verdict ?? ''} no-print`}>
         {accuracy && (
           <p className="accuracy-headline">
-            Marker reads at <strong>{accuracy.pxPerMm.toFixed(1)} px/mm</strong> — good to about{' '}
-            <strong>±{accuracy.errorMm.toFixed(1)} mm</strong> at the marker
+            Good to about <strong>±{formatLength(accuracy.errorMm, unit)}</strong> at the marker
             {accuracy.verdict === 'coarse' ? '. Move closer: too coarse to cut against.' : '.'}
           </p>
         )}
         <p className="caveat">
           The overlay assumes a <strong>flat surface</strong> — error grows away from the marker,
           and a draped or curved cloth breaks it outright. It also assumes the sheet printed true
-          size (the <strong>Calibrate</strong> tab compensates). A cutting guide, not a replacement
-          for a printed pattern where millimetres matter.
+          size (the <strong>Calibrate</strong> tab compensates). Where the overlay is off, measure:
+          the lines are a guide to cut against, not a guarantee.
         </p>
       </div>
     </>

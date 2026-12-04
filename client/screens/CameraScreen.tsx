@@ -4,6 +4,7 @@ import { listCameras, openCamera, type CameraDevice, type CameraHandle } from '.
 import { useSession, stop as stopSession, type SessionState } from '../session'
 import { transportLabel } from '../rtc'
 import type { Pattern } from '../pattern'
+import type { UnitSystem } from '../units'
 
 /**
  * The Cast step.
@@ -15,9 +16,12 @@ import type { Pattern } from '../pattern'
  */
 export function CameraScreen({
   pattern,
+  unit,
   onPair
 }: {
   readonly pattern: Pattern | null
+  /** Read by the accuracy line; chosen on the Calibrate step, not here. */
+  readonly unit: UnitSystem
   readonly onPair: () => void
 }) {
   const session = useSession()
@@ -27,6 +31,7 @@ export function CameraScreen({
       <RemoteView
         session={session}
         pattern={pattern}
+        unit={unit}
         onUseAlone={() => {
           stopSession()
         }}
@@ -40,7 +45,7 @@ export function CameraScreen({
   if (session.role === 'rig' && session.local) {
     return (
       <section className="cast">
-        <CastStage stream={session.local} pattern={pattern} />
+        <CastStage stream={session.local} pattern={pattern} unit={unit} />
         <p className="note">
           This device is the rig: its camera is going to the handheld. Nothing is recorded, and the
           picture is encrypted between the two devices.
@@ -49,10 +54,16 @@ export function CameraScreen({
     )
   }
 
-  return <LocalCamera pattern={pattern} />
+  return <LocalCamera pattern={pattern} unit={unit} />
 }
 
-function LocalCamera({ pattern }: { readonly pattern: Pattern | null }) {
+function LocalCamera({
+  pattern,
+  unit
+}: {
+  readonly pattern: Pattern | null
+  readonly unit: UnitSystem
+}) {
   const [stream, setStream] = useState<MediaStream | null>(null)
   const [error, setError] = useState(false)
   const [devices, setDevices] = useState<readonly CameraDevice[]>([])
@@ -94,7 +105,7 @@ function LocalCamera({ pattern }: { readonly pattern: Pattern | null }) {
       {error ? (
         <p className="note error">No camera. This needs a secure (https) context.</p>
       ) : (
-        <CastStage stream={stream} pattern={pattern} />
+        <CastStage stream={stream} pattern={pattern} unit={unit} />
       )}
 
       {devices.length > 0 && (
@@ -126,11 +137,13 @@ function LocalCamera({ pattern }: { readonly pattern: Pattern | null }) {
 function RemoteView({
   session,
   pattern,
+  unit,
   onUseAlone,
   onPair
 }: {
   readonly session: SessionState
   readonly pattern: Pattern | null
+  readonly unit: UnitSystem
   readonly onUseAlone: () => void
   readonly onPair: () => void
 }) {
@@ -143,6 +156,7 @@ function RemoteView({
         <CastStage
           stream={session.remote}
           pattern={pattern}
+          unit={unit}
           zoomable
           markerHint="Point the rig’s camera at the calibration sheet."
         >
