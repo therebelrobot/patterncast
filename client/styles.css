@@ -102,6 +102,111 @@ header p {
   height: auto;
 }
 
+/* --- choosing how a tiled pattern is put together (#50) ------------------ */
+
+.tile-form {
+  display: grid;
+  gap: 0.75rem;
+  margin-top: 1.25rem;
+}
+
+.tile-form fieldset {
+  display: grid;
+  gap: 0.6rem;
+  margin: 0;
+  padding: 0.85rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: 0.6rem;
+}
+
+.tile-form legend {
+  padding: 0 0.4rem;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.tile-form .fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 1rem;
+  align-items: flex-end;
+}
+
+.tile-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.tile-form input,
+.tile-form select {
+  font: inherit;
+  /* 16px minimum, or iOS Safari zooms the page on focus. */
+  font-size: 1.05rem;
+  min-height: 44px;
+  padding: 0.3rem 0.5rem;
+  border: 1px solid var(--line);
+  border-radius: 0.4rem;
+  background: transparent;
+  color: inherit;
+}
+
+.tile-form input[type='number'] {
+  width: 5.2rem;
+}
+
+.tile-form select {
+  min-width: 9rem;
+}
+
+.tile-form .with-unit {
+  display: flex;
+  gap: 0.4rem;
+  align-items: center;
+}
+
+.tile-form .with-unit input {
+  width: 5.2rem;
+}
+
+.tile-form .with-unit span {
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+
+.tile-form .hint {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.tile-form .primary {
+  justify-self: start;
+  font: inherit;
+  min-height: 44px;
+  padding: 0.6rem 1.2rem;
+  border: 1px solid var(--ink);
+  border-radius: 999px;
+  background: var(--ink);
+  color: var(--paper);
+  cursor: pointer;
+}
+
+.tile-form .primary:disabled {
+  opacity: 0.55;
+  cursor: progress;
+}
+
+.tile-form .primary:focus-visible,
+.tile-form input:focus-visible,
+.tile-form select:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
 /* --- steps --- */
 
 .tabs {
@@ -986,4 +1091,9 @@ header p {
 .cast.immersive.idle .cast-source {
   opacity: 0.4;
   transition: opacity 180ms ease;
+}
+
+/* A measurement is read as one thing: never break between a number and its unit, or at the ×. */
+.nowrap {
+  white-space: nowrap;
 }

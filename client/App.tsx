@@ -77,7 +77,9 @@ export function App() {
         ))}
       </nav>
 
-      {tab === 'pattern' && <IngestScreen pattern={pattern} onPattern={setPattern} />}
+      {tab === 'pattern' && (
+        <IngestScreen pattern={pattern} unit={unit} onPattern={setPattern} />
+      )}
       {tab === 'calibrate' && <CalibrationScreen unit={unit} onUnitChange={setUnit} />}
       {tab === 'cast' && (
         <CameraScreen
