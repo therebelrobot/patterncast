@@ -16,6 +16,7 @@
     "preview": "vite preview",
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.worker.json",
     "test": "node --import tsx --test test/*.test.ts worker/test/*.test.ts",
+    "test:browser": "playwright test",
     "audit": "lighthouse http://localhost:4173/ --only-categories=accessibility,performance --chrome-flags='--headless=new' --quiet --output=json --output-path=dist/lighthouse.json",
     "tunnel": "node scripts/dev-tunnel.mjs --tunnel-only",
     "dev:tunnel": "node scripts/dev-tunnel.mjs",
@@ -31,6 +32,7 @@
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261129.1",
+    "@playwright/test": "1.65.2",
     "@types/node": "^26.6.5",
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",

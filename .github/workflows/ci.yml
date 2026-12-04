@@ -17,4 +17,8 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
+      # The states a unit test cannot reach: the app with the signalling Worker unreachable (#68).
+      # Chromium only; the suite drives one browser at a phone viewport.
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:browser
       - run: npm run build
