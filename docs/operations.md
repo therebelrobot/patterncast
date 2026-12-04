@@ -59,6 +59,12 @@ Self-hosters who want guaranteed relay can run their own TURN.
 - **TURN per room** — `/turn` requires the pairing code, the room must still be in its window with
   a peer connected, and it may mint at most four credentials. The count is in the room record and
   is deleted by the same alarm ([#33](https://github.com/therebelrobot/patterncast/issues/33)).
+- **`/health`** — a cheap `GET` that says whether the Worker is up and whether the relay is on. It
+  sits behind `ALLOWED_ORIGINS` and above the kill switch, so "the door is shut" is distinguishable
+  from "the server is gone". The client asks it only when a WebSocket upgrade fails, because a
+  failed upgrade carries no status; a healthy answer means the room refused the code, anything else
+  means the person is told pairing is unavailable and offered the local camera
+  ([#68](https://github.com/therebelrobot/patterncast/issues/68)).
 
 ## Before a public deploy — account checklist
 
@@ -66,6 +72,10 @@ Self-hosters who want guaranteed relay can run their own TURN.
 hard stops, and the dashboard offers no dollar spending limit because there is nothing to limit. A
 relay with no TURN key therefore has no bill to cap: the worst an abuser can do is exhaust the day's
 quota, which `RELAY_ENABLED` can stop. That is the Free-plan trade, stated plainly.
+
+**The day the quota runs out.** The pages are served by Pages, which has its own quota, so the tool
+still opens, calibrates and casts on one device. Only pairing stops. The app says so and offers the
+local camera rather than reporting the code as expired ([#68](https://github.com/therebelrobot/patterncast/issues/68)).
 
 **TURN is the one billable component.** Do not add `TURN_KEY_ID` / `TURN_KEY_API_TOKEN` to the
 Worker until the account is on **Workers Paid** (TURN needs it; STUN-only does not) and both of

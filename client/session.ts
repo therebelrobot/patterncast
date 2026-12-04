@@ -10,6 +10,7 @@ import {
 } from '../shared/ticket'
 import { SIGNAL_URL } from './config'
 import { generateIdentity, type Identity } from './identity'
+import { probeSignalling, signallingVerdict } from './signalling'
 import { connectRoom, type RoomSession } from './room'
 import {
   createLink,
@@ -55,6 +56,11 @@ export interface SessionState {
   readonly remote: MediaStream | null
   readonly transport: Transport | null
   readonly error: string | null
+  /**
+   * Set when the failure was the signalling service, not the code. The screen offers the local
+   * camera instead of a retry, and never asks the person to check a code that was never the problem.
+   */
+  readonly signalling: 'unavailable' | null
 }
 
 const INITIAL: SessionState = {
@@ -68,8 +74,13 @@ const INITIAL: SessionState = {
   local: null,
   remote: null,
   transport: null,
-  error: null
+  error: null,
+  signalling: null
 }
+
+/** What an outage says: not the person's fault, and it names the way that still works. */
+const SIGNALLING_UNAVAILABLE =
+  'The pairing server is unavailable right now. You can still use this device alone.'
 
 let state: SessionState = INITIAL
 const listeners = new Set<() => void>()
@@ -125,9 +136,32 @@ function messageOf(cause: unknown): string {
   return cause instanceof Error ? cause.message : 'Something went wrong.'
 }
 
-function fail(message: string): void {
+function fail(message: string, signalling: 'unavailable' | null = null): void {
   teardown()
-  set({ status: 'failed', error: message, remote: null, local: null })
+  set({ status: 'failed', error: message, remote: null, local: null, signalling })
+}
+
+/** Still waiting for a handshake, so an outage is still the current story. */
+function awaitingRoom(): boolean {
+  return state.status === 'waiting' || state.status === 'opening' || state.status === 'connecting'
+}
+
+/**
+ * The handshake never completed. Ask the Worker whether it is up before saying anything about the
+ * code: a failed upgrade cannot distinguish an outage from a refusal, and the browser will not say.
+ */
+async function handleUnreachable(): Promise<void> {
+  if (!awaitingRoom()) return
+  const probe = await probeSignalling(SIGNAL_URL)
+  // The person may have gone back to the single device while the probe was in the air.
+  if (!awaitingRoom()) return
+
+  if (signallingVerdict(probe) === 'unavailable') {
+    fail(SIGNALLING_UNAVAILABLE, 'unavailable')
+    return
+  }
+  // The Worker is healthy, so the room itself turned the code away: expired, spent, or forged.
+  fail('Could not reach the pairing room. The code may have expired, or already be in use.')
 }
 
 function clearTimers(): void {
@@ -213,6 +247,7 @@ export async function startRig(): Promise<void> {
         void offerToPeer()
       },
       onSignal: (payload) => void handleSignal(payload),
+      onUnreachable: () => void handleUnreachable(),
       onClosed: (reason) => {
         if (state.status === 'waiting') fail(reason)
       }
@@ -292,6 +327,7 @@ async function join(input: { code: string; fingerprint: string | null }): Promis
       },
       onHello: (hello) => handleHello(hello.fingerprint, hello.role),
       onSignal: (payload) => void handleSignal(payload),
+      onUnreachable: () => void handleUnreachable(),
       onClosed: (reason) => {
         if (state.status === 'waiting' || state.status === 'connecting') fail(reason)
       }
