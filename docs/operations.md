@@ -62,14 +62,23 @@ Self-hosters who want guaranteed relay can run their own TURN.
 
 ## Before a public deploy — account checklist
 
-These are set in the Cloudflare dashboard, not in the repo:
+**Workers and Durable Objects on the Free plan cannot overage-bill.** The plan's daily limits are
+hard stops, and the dashboard offers no dollar spending limit because there is nothing to limit. A
+relay with no TURN key therefore has no bill to cap: the worst an abuser can do is exhaust the day's
+quota, which `RELAY_ENABLED` can stop. That is the Free-plan trade, stated plainly.
 
-- [ ] **Workers Paid plan.** TURN needs it (it is free only with the SFU, which we do not use).
-- [ ] **Spending limits** on Workers and on Durable Objects
+**TURN is the one billable component.** Do not add `TURN_KEY_ID` / `TURN_KEY_API_TOKEN` to the
+Worker until the account is on **Workers Paid** (TURN needs it; STUN-only does not) and both of
+these are done:
+
+- [ ] **Spending limits** on Workers and Durable Objects
       ([DO spend management](https://developers.cloudflare.com/durable-objects/platform/spend-management/)).
 - [ ] **Billing alerts**, so a spike emails before it is a surprise.
+
+Then, for every deploy:
+
 - [ ] **`ALLOWED_ORIGINS`** set to the real deploy origin.
-- [ ] **Keep `RELAY_ENABLED`** as the emergency stop.
+- [ ] **`RELAY_ENABLED`** stays available as the emergency stop.
 
 ## Deploy
 

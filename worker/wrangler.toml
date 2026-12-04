@@ -23,4 +23,7 @@ new_sqlite_classes = ["Room"]
 # With neither set, /turn answers with STUN only.
 [vars]
 RELAY_ENABLED = "true"
-# ALLOWED_ORIGINS = "https://patterncast.example"
+# The browser origins allowed to open a room or mint TURN. Soft: a non-browser client sends no
+# Origin and passes; this stops other sites embedding the endpoint, not a determined attacker.
+# The Pages production alias is the second origin while the custom domain is being attached.
+ALLOWED_ORIGINS = "https://patterncast.net,https://patterncast.pages.dev"
