@@ -3,10 +3,12 @@ import assert from 'node:assert/strict'
 import {
   fiducialSquare,
   overlayHomography,
+  overlayHomographyForReference,
   pixelsPerMillimetre,
   warpCommands,
   warpPaths
 } from '../client/overlay'
+import { rectangleCorners } from '../client/calibration'
 import { NO_NUDGE, applyHomography, type Point } from '../client/homography'
 import type { PathCommand } from '../client/outline'
 
@@ -152,4 +154,76 @@ test('the marker resolution is pixels per millimetre', () => {
   assert.equal(pixelsPerMillimetre(square(MARKER_MM), MARKER_MM), 1)
   assert.equal(pixelsPerMillimetre(square(MARKER_MM * 4), MARKER_MM), 4)
   assert.equal(pixelsPerMillimetre([], MARKER_MM), null)
+})
+
+test('a non-square rectangle reads each edge at its own physical size', () => {
+  const rectangle: Point[] = [
+    { x: 0, y: 0 },
+    { x: 600, y: 0 },
+    { x: 600, y: 400 },
+    { x: 0, y: 400 }
+  ]
+  assert.equal(pixelsPerMillimetre(rectangle, 300, 200), 2)
+  // With no height given, both edges are read against the width: (2 + 4/3) / 2.
+  assert.ok(Math.abs((pixelsPerMillimetre(rectangle, 300) as number) - 5 / 3) < 1e-12)
+  assert.equal(pixelsPerMillimetre(rectangle, 300, 0), null)
+})
+
+test('a measured rectangle casts at true scale from its own four corners', () => {
+  const detected: Point[] = [
+    { x: 100, y: 80 },
+    { x: 500, y: 110 },
+    { x: 480, y: 430 },
+    { x: 90, y: 390 }
+  ]
+  const h = overlayHomographyForReference({
+    detected,
+    reference: rectangleCorners(300, 200),
+    mmPerPx: 1,
+    nudge: NO_NUDGE
+  })
+  assert.ok(h)
+  rectangleCorners(300, 200).forEach((corner, i) => {
+    const d = detected[i]
+    if (d) closePoint(applyHomography(h, corner), d.x, d.y, 1e-6)
+  })
+  // A point on the top edge stays on that edge. A homography is projective, so its place along
+  // the edge is not a linear fraction of the millimetre distance — colinearity is the assertion.
+  const along = applyHomography(h, { x: 100, y: 0 })
+  const a = detected[0] as Point
+  const b = detected[1] as Point
+  const cross = (b.x - a.x) * (along.y - a.y) - (b.y - a.y) * (along.x - a.x)
+  assert.ok(Math.abs(cross) < 1e-6, `the point left the top edge: ${JSON.stringify(along)}`)
+  assert.ok(along.x > a.x && along.x < b.x)
+})
+
+test('the printerless path composes the nudge the same way as the marker', () => {
+  const detected = square(400)
+  const h = overlayHomographyForReference({
+    detected,
+    reference: rectangleCorners(200, 200),
+    mmPerPx: 1,
+    nudge: { scale: 1, rotation: 0, offsetX: 5, offsetY: -3 }
+  })
+  assert.ok(h)
+  // The 200 mm reference fills 400 px, so (10, 20) → (20, 40) before the nudge's (+5, −3).
+  closePoint(applyHomography(h, { x: 10, y: 20 }), 25, 37)
+})
+
+test('a degenerate rectangle gives no overlay rather than a wild one', () => {
+  const line: Point[] = [
+    { x: 0, y: 0 },
+    { x: 1, y: 1 },
+    { x: 2, y: 2 },
+    { x: 3, y: 3 }
+  ]
+  assert.equal(
+    overlayHomographyForReference({
+      detected: line,
+      reference: rectangleCorners(200, 200),
+      mmPerPx: 1,
+      nudge: NO_NUDGE
+    }),
+    null
+  )
 })

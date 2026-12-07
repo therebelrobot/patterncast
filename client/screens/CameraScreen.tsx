@@ -6,6 +6,7 @@ import { useSession, stop as stopSession, type SessionState } from '../session'
 import { transportLabel } from '../rtc'
 import type { Pattern } from '../pattern'
 import type { UnitSystem } from '../units'
+import { PRINTED_CALIBRATION, type Calibration } from '../calibration'
 
 /**
  * The Cast step.
@@ -21,6 +22,7 @@ import type { UnitSystem } from '../units'
 export function CameraScreen({
   pattern,
   unit,
+  calibration = PRINTED_CALIBRATION,
   onPair,
   immersive,
   onImmersive
@@ -28,6 +30,7 @@ export function CameraScreen({
   readonly pattern: Pattern | null
   /** Read by the accuracy line; chosen on the Calibrate step, not here. */
   readonly unit: UnitSystem
+  readonly calibration?: Calibration
   readonly onPair: () => void
   /** The Cast step is filling the screen. Owned by the app shell, which hides its chrome. */
   readonly immersive: boolean
@@ -42,6 +45,7 @@ export function CameraScreen({
         session={session}
         pattern={pattern}
         unit={unit}
+        calibration={calibration}
         immersive={immersive}
         controls={controls}
         onUseAlone={() => {
@@ -58,7 +62,12 @@ export function CameraScreen({
     return (
       <section className={castClass(immersive, controls.idle)}>
         <SourceBar label="Rig camera" immersive={immersive} onToggle={controls.toggle} />
-        <CastStage stream={session.local} pattern={pattern} unit={unit} />
+        <CastStage
+          stream={session.local}
+          pattern={pattern}
+          unit={unit}
+          calibration={calibration}
+        />
         <p className="note">
           This device is the rig: its camera is going to the handheld. Nothing is recorded, and the
           picture is encrypted between the two devices.
@@ -71,6 +80,7 @@ export function CameraScreen({
     <LocalCamera
       pattern={pattern}
       unit={unit}
+      calibration={calibration}
       immersive={immersive}
       controls={controls}
     />
@@ -80,11 +90,13 @@ export function CameraScreen({
 function LocalCamera({
   pattern,
   unit,
+  calibration,
   immersive,
   controls
 }: {
   readonly pattern: Pattern | null
   readonly unit: UnitSystem
+  readonly calibration: Calibration
   readonly immersive: boolean
   readonly controls: ImmersiveControls
 }) {
@@ -131,7 +143,7 @@ function LocalCamera({
       {error ? (
         <p className="note error">No camera. This needs a secure (https) context.</p>
       ) : (
-        <CastStage stream={stream} pattern={pattern} unit={unit} />
+        <CastStage stream={stream} pattern={pattern} unit={unit} calibration={calibration} />
       )}
 
       {devices.length > 0 && (
@@ -164,6 +176,7 @@ function RemoteView({
   session,
   pattern,
   unit,
+  calibration,
   immersive,
   controls,
   onUseAlone,
@@ -172,6 +185,7 @@ function RemoteView({
   readonly session: SessionState
   readonly pattern: Pattern | null
   readonly unit: UnitSystem
+  readonly calibration: Calibration
   readonly immersive: boolean
   readonly controls: ImmersiveControls
   readonly onUseAlone: () => void
@@ -198,6 +212,7 @@ function RemoteView({
           stream={session.remote}
           pattern={pattern}
           unit={unit}
+          calibration={calibration}
           zoomable
           markerHint="Point the rig’s camera at the calibration sheet."
         >

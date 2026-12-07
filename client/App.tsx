@@ -8,6 +8,7 @@ import { DEFAULT_UNITS, type UnitSystem } from './units'
 import { parsePairLink } from '../shared/ticket'
 import type { PairingTicket } from '../shared/protocol'
 import type { Pattern } from './pattern'
+import { PRINTED_CALIBRATION, type Calibration } from './calibration'
 
 type Tab = 'pattern' | 'calibrate' | 'cast' | 'pair'
 
@@ -30,6 +31,8 @@ export function App() {
   // to hold when they look at the cast's accuracy line. The picker stays on Calibrate; the cast
   // only reads it.
   const [unit, setUnit] = useState<UnitSystem>(DEFAULT_UNITS)
+  // Session-only: the printerless calibration is four corners in memory, never written anywhere.
+  const [calibration, setCalibration] = useState<Calibration>(PRINTED_CALIBRATION)
   // The cast can take the whole screen: the header, tabs and footer step out of the picture. It
   // belongs to the Cast step, so leaving that step leaves the mode ([#57]).
   const [immersive, setImmersive] = useState(false)
@@ -80,11 +83,19 @@ export function App() {
       {tab === 'pattern' && (
         <IngestScreen pattern={pattern} unit={unit} onPattern={setPattern} />
       )}
-      {tab === 'calibrate' && <CalibrationScreen unit={unit} onUnitChange={setUnit} />}
+      {tab === 'calibrate' && (
+        <CalibrationScreen
+          unit={unit}
+          onUnitChange={setUnit}
+          calibration={calibration}
+          onCalibration={setCalibration}
+        />
+      )}
       {tab === 'cast' && (
         <CameraScreen
           pattern={pattern}
           unit={unit}
+          calibration={calibration}
           onPair={() => setTab('pair')}
           immersive={immersive}
           onImmersive={setImmersive}
