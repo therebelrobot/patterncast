@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { CORNER_ERROR_PX, GOOD_ERROR_MM, MIN_PX_PER_MM, accuracyOf } from '../client/accuracy'
+import { CORNER_ERROR_PX, GOOD_ERROR_MM, MIN_PX_PER_MM, accuracyOf, accuracyOfDetectedCorners } from '../client/accuracy'
 import type { Point } from '../client/homography'
 
 const MARKER_MM = 50.8
@@ -59,4 +59,26 @@ test('a hand-placed corner can claim a different precision than the detector', (
   assert.equal(hand.errorMm, 3)
   assert.equal(hand.verdict, 'coarse')
   assert.equal(accuracyOf(corners, MARKER_MM, 1)?.verdict, 'good')
+})
+
+test('a marker upscaled out of a downscaled detection frame keeps the detector error', () => {
+  const upscale = 1920 / 640
+  const corners = square(40 * upscale)
+  const unscaled = accuracyOf(corners, MARKER_MM)
+  const scaled = accuracyOfDetectedCorners(corners, MARKER_MM, upscale)
+
+  assert.ok(unscaled && scaled)
+  assert.equal(unscaled.verdict, 'good')
+  assert.equal(scaled.verdict, 'coarse')
+  assert.equal(scaled.pxPerMm, unscaled.pxPerMm)
+  assert.equal(scaled.errorMm, (CORNER_ERROR_PX * upscale) / scaled.pxPerMm)
+})
+
+test('an unscaled detection frame reads the same as the plain accuracy call', () => {
+  const corners = square(MARKER_MM * 2)
+  assert.deepEqual(accuracyOfDetectedCorners(corners, MARKER_MM, 1), accuracyOf(corners, MARKER_MM))
+  assert.deepEqual(
+    accuracyOfDetectedCorners(corners, MARKER_MM, Number.NaN),
+    accuracyOf(corners, MARKER_MM)
+  )
 })

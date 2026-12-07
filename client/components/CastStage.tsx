@@ -10,7 +10,7 @@ import {
 import { captureFrame } from '../camera'
 import { detectFiducial } from '../detect'
 import { NO_NUDGE, type Homography, type Nudge, type Point } from '../homography'
-import { accuracyOf, type Accuracy } from '../accuracy'
+import { accuracyOfDetectedCorners, type Accuracy } from '../accuracy'
 import { fiducialSquare, overlayHomographyForReference, warpPaths } from '../overlay'
 import {
   PRINTED_CALIBRATION,
@@ -190,7 +190,7 @@ export function CastStage({
       })
       cornersRef.current = corners
       setStatus('tracking')
-      setAccuracy(accuracyOf(corners, FIDUCIAL_SIZE_MM))
+      setAccuracy(accuracyOfDetectedCorners(corners, FIDUCIAL_SIZE_MM, up))
     }
 
     setCameraMismatch(false)

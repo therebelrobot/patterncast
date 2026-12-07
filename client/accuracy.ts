@@ -59,3 +59,12 @@ export function accuracyOf(
     verdict: errorMm <= GOOD_ERROR_MM ? 'good' : 'coarse'
   }
 }
+
+export function accuracyOfDetectedCorners(
+  corners: readonly Point[],
+  markerMm: number,
+  upscale: number
+): Accuracy | null {
+  const factor = Number.isFinite(upscale) && upscale > 1 ? upscale : 1
+  return accuracyOf(corners, markerMm, CORNER_ERROR_PX * factor)
+}
