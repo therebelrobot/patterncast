@@ -11,7 +11,16 @@ import { captureFrame } from '../camera'
 import { detectFiducial } from '../detect'
 import { NO_NUDGE, type Homography, type Nudge, type Point } from '../homography'
 import { accuracyOf, type Accuracy } from '../accuracy'
-import { overlayHomography, warpPaths } from '../overlay'
+import { fiducialSquare, overlayHomographyForReference, warpPaths } from '../overlay'
+import {
+  PRINTED_CALIBRATION,
+  frameCorners,
+  manualAccuracy,
+  rectangleCorners,
+  sameCamera,
+  sameFrameShape,
+  type Calibration
+} from '../calibration'
 import type { Pattern } from '../pattern'
 import { FIDUCIAL_ID, FIDUCIAL_SIZE_MM } from '../sheet'
 import { DEFAULT_UNITS, formatLength, type UnitSystem } from '../units'
@@ -50,13 +59,15 @@ const OVERLAY_COLOUR = '#ff2d55'
 /** One press of the zoom buttons. */
 const ZOOM_STEP = 1.5
 
-type Status = 'starting' | 'no-marker' | 'tracking'
+type Status = 'starting' | 'no-marker' | 'tracking' | 'mismatch'
 
 export interface CastStageProps {
   readonly stream: MediaStream | null
   readonly pattern: Pattern | null
   /** What the accuracy line reads in. Chosen once, on the Calibrate step. */
   readonly unit?: UnitSystem
+  /** Printed marker (default) or a hand-placed rectangle; both end in one homography. */
+  readonly calibration?: Calibration
   /** Pan and zoom. Only the handheld needs it: the rig's camera is not being looked through directly. */
   readonly zoomable?: boolean
   /** What to say when the marker is not in frame — the rig's camera is somewhere else, after all. */
@@ -69,6 +80,7 @@ export function CastStage({
   stream,
   pattern,
   unit = DEFAULT_UNITS,
+  calibration = PRINTED_CALIBRATION,
   zoomable = false,
   markerHint = 'Point the camera at the calibration sheet.',
   children
@@ -85,6 +97,11 @@ export function CastStage({
   const [view, setView] = useState<View>(NO_VIEW)
   // The picture's own shape, so the fullscreen stage can fit it instead of guessing at 16:9.
   const [aspect, setAspect] = useState<number | null>(null)
+  // The intrinsic frame, needed to turn stored corner fractions into pixels for a manual solve.
+  const [frameSize, setFrameSize] = useState<{ width: number; height: number } | null>(null)
+  // A printerless calibration belongs to the camera it was made on. A different frame shape would
+  // make the overlay quietly wrong, so it is refused instead.
+  const [cameraMismatch, setCameraMismatch] = useState(false)
 
   useEffect(() => {
     nudgeRef.current = nudge
@@ -107,6 +124,16 @@ export function CastStage({
       }
       if (video.videoWidth > 0 && video.videoHeight > 0) {
         setAspect(video.videoWidth / video.videoHeight)
+        const size = { width: video.videoWidth, height: video.videoHeight }
+        setFrameSize(size)
+        if (calibration.method === 'manual') {
+          const deviceId = stream.getVideoTracks()[0]?.getSettings().deviceId ?? undefined
+          const mismatch =
+            !sameFrameShape(calibration.frame, size) || !sameCamera(calibration.deviceId, deviceId)
+          setCameraMismatch(mismatch)
+          setStatus(mismatch ? 'mismatch' : 'tracking')
+          setAccuracy(mismatch ? null : manualAccuracy(calibration, size.width, size.height))
+        }
       }
     }
 
@@ -122,11 +149,12 @@ export function CastStage({
     return () => {
       video.removeEventListener('loadedmetadata', onMetadata)
     }
-  }, [stream])
+  }, [stream, calibration])
 
-  // Detection: read a downscaled frame, find the marker, keep its corners.
+  // Detection: read a downscaled frame, find the marker, keep its corners. The printerless path
+  // owns its corners already, so no detector runs and no marker is needed in frame.
   useEffect(() => {
-    if (!stream) return
+    if (!stream || calibration.method === 'manual') return
     const canvas = document.createElement('canvas')
 
     const tick = (): void => {
@@ -165,9 +193,10 @@ export function CastStage({
       setAccuracy(accuracyOf(corners, FIDUCIAL_SIZE_MM))
     }
 
+    setCameraMismatch(false)
     const id = window.setInterval(tick, DETECT_INTERVAL_MS)
     return () => window.clearInterval(id)
-  }, [stream])
+  }, [stream, calibration.method])
 
   // Redraw the overlay as fast as the display allows, from the latest corners and nudge.
   useEffect(() => {
@@ -179,12 +208,21 @@ export function CastStage({
       if (!canvas || !context) return
 
       context.clearRect(0, 0, canvas.width, canvas.height)
-      const corners = cornersRef.current
-      if (!corners || !pattern) return
+      if (!pattern || cameraMismatch) return
+      const manual = calibration.method === 'manual'
+      const corners = manual
+        ? frameSize
+          ? frameCorners(calibration.corners, frameSize.width, frameSize.height)
+          : null
+        : cornersRef.current
+      if (!corners) return
 
-      const transform: Homography | null = overlayHomography({
+      const transform: Homography | null = overlayHomographyForReference({
         detected: corners,
-        markerMm: FIDUCIAL_SIZE_MM,
+        reference:
+          calibration.method === 'manual'
+            ? rectangleCorners(calibration.widthMm, calibration.heightMm)
+            : fiducialSquare(FIDUCIAL_SIZE_MM),
         mmPerPx: pattern.outline.widthMm / pattern.outline.widthPx,
         nudge: nudgeRef.current
       })
@@ -202,7 +240,7 @@ export function CastStage({
 
     frame = requestAnimationFrame(draw)
     return () => cancelAnimationFrame(frame)
-  }, [pattern])
+  }, [pattern, calibration, frameSize, cameraMismatch])
 
   // --- pan and zoom ------------------------------------------------------
   const pointers = useRef(new Map<number, { x: number; y: number }>())
@@ -297,7 +335,11 @@ export function CastStage({
 
         {status !== 'tracking' && (
           <p className="stage-status">
-            {status === 'starting' ? 'Starting the camera…' : markerHint}
+            {status === 'starting'
+              ? 'Starting the camera…'
+              : status === 'mismatch'
+                ? 'The camera changed since calibration. Place the rectangle again on the Calibrate tab.'
+                : markerHint}
           </p>
         )}
       </div>
@@ -364,15 +406,23 @@ export function CastStage({
       <div className={`accuracy ${accuracy?.verdict ?? ''} no-print`}>
         {accuracy && (
           <p className="accuracy-headline">
-            Good to about <strong>±{formatLength(accuracy.errorMm, unit)}</strong> at the marker
-            {accuracy.verdict === 'coarse' ? '. Move closer: too coarse to cut against.' : '.'}
+            Good to about <strong>±{formatLength(accuracy.errorMm, unit)}</strong> at{' '}
+            {calibration.method === 'manual' ? 'the first corner' : 'the marker'}
+            {accuracy.verdict === 'coarse'
+              ? calibration.method === 'manual'
+                ? '. Too coarse to cut against — fill more of the frame when calibrating.'
+                : '. Move closer: too coarse to cut against.'
+              : '.'}
           </p>
         )}
         <p className="caveat">
-          The overlay assumes a <strong>flat surface</strong> — error grows away from the marker,
-          and a draped or curved cloth breaks it outright. It also assumes the sheet printed true
-          size (the <strong>Calibrate</strong> tab compensates). Where the overlay is off, measure:
-          the lines are a guide to cut against, not a guarantee.
+          The overlay assumes a <strong>flat surface</strong> — error grows away from the{' '}
+          {calibration.method === 'manual' ? 'first corner' : 'marker'}, and a draped or curved
+          cloth breaks it outright.{' '}
+          {calibration.method === 'manual'
+            ? 'It also assumes the rectangle was measured true.'
+            : 'It also assumes the sheet printed true size (the Calibrate tab compensates).'}{' '}
+          Where the overlay is off, measure: the lines are a guide to cut against, not a guarantee.
         </p>
       </div>
     </>

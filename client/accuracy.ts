@@ -37,14 +37,25 @@ export interface Accuracy {
   readonly verdict: AccuracyVerdict
 }
 
-/** The accuracy implied by a detected marker, or null when the corners cannot give one. */
-export function accuracyOf(corners: readonly Point[], markerMm: number): Accuracy | null {
-  const pxPerMm = pixelsPerMillimetre(corners, markerMm)
+/**
+ * The accuracy implied by four placed corners, or null when they cannot give one.
+ *
+ * `markerMm` is the known edge the corners belong to: the marker's square in the printed path,
+ * or the measured rectangle's width in the printerless one. `cornerErrorPx` defaults to the
+ * detector's precision; a hand-placed corner passes its own, larger figure ([#49]).
+ */
+export function accuracyOf(
+  corners: readonly Point[],
+  markerMm: number,
+  cornerErrorPx: number = CORNER_ERROR_PX,
+  heightMm: number = markerMm
+): Accuracy | null {
+  const pxPerMm = pixelsPerMillimetre(corners, markerMm, heightMm)
   if (pxPerMm === null || !Number.isFinite(pxPerMm) || pxPerMm <= 0) return null
-  const errorMm = CORNER_ERROR_PX / pxPerMm
+  const errorMm = cornerErrorPx / pxPerMm
   return {
     pxPerMm,
     errorMm,
-    verdict: pxPerMm >= MIN_PX_PER_MM ? 'good' : 'coarse'
+    verdict: errorMm <= GOOD_ERROR_MM ? 'good' : 'coarse'
   }
 }

@@ -51,7 +51,27 @@ export function overlayHomography(options: {
   readonly mmPerPx: number
   readonly nudge: Nudge
 }): Homography | null {
-  const millimetres = homographyFromPoints(fiducialSquare(options.markerMm), options.detected)
+  return overlayHomographyForReference({
+    detected: options.detected,
+    reference: fiducialSquare(options.markerMm),
+    mmPerPx: options.mmPerPx,
+    nudge: options.nudge
+  })
+}
+
+/**
+ * The same transform from an arbitrary four-corner reference in millimetres.
+ *
+ * The printerless path ([#49]) supplies the measured rectangle's corners instead of the
+ * marker's square; everything after the solve is identical.
+ */
+export function overlayHomographyForReference(options: {
+  readonly detected: readonly Point[]
+  readonly reference: readonly Point[]
+  readonly mmPerPx: number
+  readonly nudge: Nudge
+}): Homography | null {
+  const millimetres = homographyFromPoints(options.reference, options.detected)
   if (!millimetres) return null
   const pageToImage = multiplyHomography(millimetres, scaleHomography(options.mmPerPx))
   return multiplyHomography(nudgeHomography(options.nudge), pageToImage)
@@ -105,13 +125,23 @@ export function warpPaths(paths: readonly ExtractedPath[], h: Homography): Extra
   return paths.map((path) => ({ paint: path.paint, commands: warpCommands(path.commands, h) }))
 }
 
-/** The apparent resolution of the detected marker, in image pixels per millimetre. */
-export function pixelsPerMillimetre(detected: readonly Point[], markerMm: number): number | null {
+/**
+ * The apparent resolution of the reference quad, in image pixels per millimetre.
+ *
+ * A marker is square, so its width is enough for both edges. A printerless rectangle has its own
+ * height, passed here when the edges differ; averaging the two resolutions keeps the figure
+ * honest whichever way the rectangle is shaped.
+ */
+export function pixelsPerMillimetre(
+  detected: readonly Point[],
+  markerMm: number,
+  heightMm: number = markerMm
+): number | null {
   const a = detected[0]
   const b = detected[1]
   const left = detected[3]
-  if (!a || !b || !left || markerMm <= 0) return null
-  const topEdge = Math.hypot(b.x - a.x, b.y - a.y)
-  const leftEdge = Math.hypot(a.x - left.x, a.y - left.y)
-  return (topEdge + leftEdge) / 2 / markerMm
+  if (!a || !b || !left || markerMm <= 0 || heightMm <= 0) return null
+  const topEdge = Math.hypot(b.x - a.x, b.y - a.y) / markerMm
+  const leftEdge = Math.hypot(a.x - left.x, a.y - left.y) / heightMm
+  return (topEdge + leftEdge) / 2
 }

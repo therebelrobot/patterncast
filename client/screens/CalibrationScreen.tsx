@@ -10,6 +10,8 @@ import {
 } from '../sheet'
 import { buildCalibrationPdf } from '../sheetPdf'
 import { printScale } from '../scale'
+import { ManualCalibration } from './ManualCalibration'
+import { PRINTED_CALIBRATION, type Calibration } from '../calibration'
 import {
   UNIT_LABELS,
   UNIT_SYSTEMS,
@@ -37,14 +39,20 @@ import {
  */
 export function CalibrationScreen({
   unit,
-  onUnitChange
+  onUnitChange,
+  calibration,
+  onCalibration
 }: {
   readonly unit: UnitSystem
   readonly onUnitChange: (unit: UnitSystem) => void
+  /** The calibration the cast will use; the printed sheet remains the default. */
+  readonly calibration: Calibration
+  readonly onCalibration: (next: Calibration) => void
 }) {
   const [paper, setPaper] = useState<PaperId>(DEFAULT_PAPER)
   const [measured, setMeasured] = useState('')
   const [correction, setCorrection] = useState(1)
+  const [mode, setMode] = useState<'printed' | 'manual'>(calibration.method)
 
   useEffect(() => {
     const id = 'patterncast-page-size'
@@ -86,17 +94,20 @@ export function CalibrationScreen({
   return (
     <section className="calibration">
       <div className="controls no-print">
-        <div className="paper-toggle" role="group" aria-label="Paper size">
-          {PAPER_IDS.map((id) => (
-            <button
-              key={id}
-              type="button"
-              aria-pressed={paper === id}
-              onClick={() => setPaper(id)}
-            >
-              {PAPER_SIZES[id].name}
-            </button>
-          ))}
+        <div className="paper-toggle" role="group" aria-label="Calibration method">
+          <button
+            type="button"
+            aria-pressed={mode === 'printed'}
+            onClick={() => {
+              setMode('printed')
+              onCalibration(PRINTED_CALIBRATION)
+            }}
+          >
+            Printed sheet
+          </button>
+          <button type="button" aria-pressed={mode === 'manual'} onClick={() => setMode('manual')}>
+            No printer
+          </button>
         </div>
         <div className="paper-toggle" role="group" aria-label="Ruler units">
           {UNIT_SYSTEMS.map((id) => (
@@ -107,6 +118,41 @@ export function CalibrationScreen({
               onClick={() => onUnitChange(id)}
             >
               {UNIT_LABELS[id]}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {calibration.method === 'manual' && (
+        <p className="scale-result" role="status">
+          Manual calibration is active: {formatLength(calibration.widthMm, unit)} ×{' '}
+          {formatLength(calibration.heightMm, unit)} from four placed corners. It lasts for this
+          session only. Choose <strong>Printed sheet</strong> to clear it.
+        </p>
+      )}
+
+      {mode === 'manual' && (
+        <ManualCalibration
+          unit={unit}
+          value={calibration.method === 'manual' ? calibration : null}
+          onUse={(next) => {
+            onCalibration(next)
+          }}
+        />
+      )}
+
+      {mode === 'printed' && (
+      <>
+      <div className="controls no-print">
+        <div className="paper-toggle" role="group" aria-label="Paper size">
+          {PAPER_IDS.map((id) => (
+            <button
+              key={id}
+              type="button"
+              aria-pressed={paper === id}
+              onClick={() => setPaper(id)}
+            >
+              {PAPER_SIZES[id].name}
             </button>
           ))}
         </div>
@@ -176,6 +222,8 @@ export function CalibrationScreen({
       <div className="sheet-scroll">
         <CalibrationSheet paper={paper} unit={unit} correction={correction} />
       </div>
+      </>
+      )}
     </section>
   )
 }

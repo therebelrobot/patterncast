@@ -49,3 +49,14 @@ test('unusable corners give no accuracy reading', () => {
   assert.equal(accuracyOf([], MARKER_MM), null)
   assert.equal(accuracyOf(square(0), MARKER_MM), null)
 })
+
+test('a hand-placed corner can claim a different precision than the detector', () => {
+  const corners = square(MARKER_MM * 2)
+  const detector = accuracyOf(corners, MARKER_MM)
+  const hand = accuracyOf(corners, MARKER_MM, 6)
+  assert.ok(detector && hand)
+  assert.equal(detector.errorMm, CORNER_ERROR_PX / 2)
+  assert.equal(hand.errorMm, 3)
+  assert.equal(hand.verdict, 'coarse')
+  assert.equal(accuracyOf(corners, MARKER_MM, 1)?.verdict, 'good')
+})
