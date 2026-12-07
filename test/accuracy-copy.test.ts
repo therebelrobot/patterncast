@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { accuracyLine, type Accuracy } from '../client/accuracy'
 
 /**
  * The cast view is read at the cloth, where the ruler in the person's hand decides what a
@@ -36,17 +37,27 @@ test('the cast accuracy line does not print a metric unit of its own', () => {
 })
 
 test('the cast accuracy line follows the chosen unit system', () => {
-  assert.match(
-    source,
-    /formatLength\(accuracy\.errorMm, unit\)/,
-    'The error at the marker is formatted with formatLength and the unit passed down from the app.'
-  )
+  const reading: Accuracy = { pxPerMm: 4, errorMm: 25.4, verdict: 'good' }
+  assert.equal(accuracyLine(reading, 'imperial', 'the marker').measurement, '1 in')
+  assert.equal(accuracyLine(reading, 'metric', 'the marker').measurement, '25.4 mm')
   assert.doesNotMatch(
     source,
     /pxPerMm/,
     'Pixels per millimetre is an internal resolution figure. Showing it at the cloth contradicts ' +
       'an imperial setting; keep it in accuracy.ts.'
   )
+})
+
+test('a coarse reading is never introduced as good', () => {
+  const coarse: Accuracy = { pxPerMm: 1, errorMm: 2, verdict: 'coarse' }
+  const coarseText = Object.values(accuracyLine(coarse, 'imperial', 'the marker')).join('')
+  assert.doesNotMatch(coarseText, /good/i)
+  assert.match(coarseText, /Too coarse to cut against/)
+
+  const good: Accuracy = { pxPerMm: 4, errorMm: 0.5, verdict: 'good' }
+  const goodText = Object.values(accuracyLine(good, 'imperial', 'the first corner')).join('')
+  assert.match(goodText, /Good to about/)
+  assert.match(goodText, /the first corner/)
 })
 
 test('the caveat does not send the person back to a printed pattern', () => {

@@ -1,4 +1,5 @@
 import type { Point } from './homography'
+import { formatLength, type UnitSystem } from './units'
 import { pixelsPerMillimetre } from './overlay'
 
 /**
@@ -67,4 +68,21 @@ export function accuracyOfDetectedCorners(
 ): Accuracy | null {
   const factor = Number.isFinite(upscale) && upscale > 1 ? upscale : 1
   return accuracyOf(corners, markerMm, CORNER_ERROR_PX * factor)
+}
+
+export interface AccuracyLine {
+  readonly lead: string
+  readonly measurement: string
+  readonly tail: string
+}
+
+export function accuracyLine(
+  accuracy: Accuracy,
+  unit: UnitSystem,
+  reference: 'the marker' | 'the first corner'
+): AccuracyLine {
+  const measurement = formatLength(accuracy.errorMm, unit)
+  return accuracy.verdict === 'coarse'
+    ? { lead: 'Too coarse to cut against — ±', measurement, tail: ` at ${reference}.` }
+    : { lead: 'Good to about ±', measurement, tail: ` at ${reference}.` }
 }
