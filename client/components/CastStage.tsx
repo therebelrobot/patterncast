@@ -185,7 +185,7 @@ export function CastStage({
       const transform: Homography | null = overlayHomography({
         detected: corners,
         markerMm: FIDUCIAL_SIZE_MM,
-        mmPerPx: pattern.page.widthMm / pattern.page.widthPx,
+        mmPerPx: pattern.outline.widthMm / pattern.outline.widthPx,
         nudge: nudgeRef.current
       })
       if (!transform) return
@@ -195,7 +195,7 @@ export function CastStage({
       context.lineWidth = Math.max(1, canvas.width / 900)
       context.lineJoin = 'round'
       context.lineCap = 'round'
-      for (const warped of warpPaths(pattern.page.paths, transform)) {
+      for (const warped of warpPaths(pattern.outline.paths, transform)) {
         context.stroke(pathFromCommands(warped.commands))
       }
     }
