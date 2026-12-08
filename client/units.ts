@@ -23,10 +23,14 @@ export const UNIT_LABELS: Readonly<Record<UnitSystem, string>> = {
 
 export const INCH_MM = 25.4
 
+/** The numeric part of a length in millimetres, in the chosen unit, with no suffix. */
+export function formatQuantity(mm: number, unit: UnitSystem = DEFAULT_UNITS): string {
+  return trim(unit === 'metric' ? mm : mm / INCH_MM)
+}
+
 /** A length in millimetres, written the way the chosen unit reads it. */
 export function formatLength(mm: number, unit: UnitSystem = DEFAULT_UNITS): string {
-  if (unit === 'metric') return `${trim(mm)} mm`
-  return `${trim(mm / INCH_MM)} in`
+  return `${formatQuantity(mm, unit)} ${unit === 'metric' ? 'mm' : 'in'}`
 }
 
 /**
@@ -40,6 +44,20 @@ export function parseLength(input: string, unit: UnitSystem = DEFAULT_UNITS): nu
   const quantity = parseQuantity(input)
   if (quantity === null) return null
   return unit === 'imperial' ? quantity * INCH_MM : quantity
+}
+
+/**
+ * Re-express a length already typed in one unit when the person changes units.
+ *
+ * A field is a string while it is being edited, so it cannot know which unit its text was written
+ * in. Left alone, `5 5/8` typed against inches becomes 5.625 mm the moment the suffix says mm.
+ * Parse it in the *old* unit and write it back in the new one; an unusable or empty entry stays
+ * exactly as typed so a half-finished measurement is never turned into a different valid one.
+ */
+export function convertLength(input: string, from: UnitSystem, to: UnitSystem): string {
+  if (from === to) return input
+  const mm = parseLength(input, from)
+  return mm === null ? input : formatQuantity(mm, to)
 }
 
 /** A plain number, or a whole number and/or a fraction, as written: `5 5/8`, `3/4`, `5.625`. */

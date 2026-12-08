@@ -4,7 +4,9 @@ import {
   DEFAULT_UNITS,
   INCH_MM,
   UNIT_SYSTEMS,
+  convertLength,
   formatLength,
+  formatQuantity,
   parseLength,
   parseQuantity
 } from '../client/units'
@@ -48,6 +50,25 @@ test('a metric measurement is a plain number', () => {
   assert.equal(parseLength('99.5', 'metric'), 99.5)
   assert.equal(parseLength('100 mm', 'metric'), 100)
   assert.equal(parseQuantity('3/4'), 0.75)
+})
+
+test('changing units converts a typed length instead of reparsing it in the new unit', () => {
+  const toMetric = convertLength('5 5/8', 'imperial', 'metric')
+  assert.equal(toMetric, '142.88')
+  const metricMm = parseLength(toMetric, 'metric')
+  assert.ok(metricMm !== null && Math.abs(metricMm - 5.625 * INCH_MM) < 0.02)
+
+  const toInches = convertLength('100', 'metric', 'imperial')
+  assert.equal(toInches, '3.94')
+  const inchMm = parseLength(toInches, 'imperial')
+  assert.ok(inchMm !== null && Math.abs(inchMm - 100) < 0.6)
+
+  assert.equal(formatQuantity(INCH_MM, 'imperial'), '1')
+  assert.equal(formatQuantity(100, 'metric'), '100')
+
+  assert.equal(convertLength('18', 'imperial', 'imperial'), '18')
+  assert.equal(convertLength('5 5/', 'imperial', 'metric'), '5 5/')
+  assert.equal(convertLength('', 'metric', 'imperial'), '')
 })
 
 test('unusable measurements are refused, not guessed', () => {

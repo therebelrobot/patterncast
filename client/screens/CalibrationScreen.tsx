@@ -115,7 +115,13 @@ export function CalibrationScreen({
               key={id}
               type="button"
               aria-pressed={unit === id}
-              onClick={() => onUnitChange(id)}
+              onClick={() => {
+                // The sheet's ruler changes with the unit (6 in against 100 mm), so a measurement
+                // typed against the old ruler says nothing about the new one. Drop it rather than
+                // let the new parser read the same digits against a different nominal length.
+                if (id !== unit) setMeasured('')
+                onUnitChange(id)
+              }}
             >
               {UNIT_LABELS[id]}
             </button>
