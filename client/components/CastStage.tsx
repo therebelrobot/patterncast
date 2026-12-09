@@ -23,7 +23,13 @@ import {
 } from '../calibration'
 import type { Pattern } from '../pattern'
 import { FIDUCIAL_ID, FIDUCIAL_SIZE_MM } from '../sheet'
-import { DEFAULT_UNITS, type UnitSystem } from '../units'
+import {
+  DEFAULT_LINE_THICKNESS,
+  MAX_LINE_THICKNESS,
+  MIN_LINE_THICKNESS,
+  overlayStrokeWidth
+} from '../lineWidth'
+import { DEFAULT_UNITS, formatLength, type UnitSystem } from '../units'
 import { pathFromCommands } from '../renderOutline'
 import {
   NO_VIEW,
@@ -94,6 +100,7 @@ export function CastStage({
   const [status, setStatus] = useState<Status>('starting')
   const [accuracy, setAccuracy] = useState<Accuracy | null>(null)
   const [nudge, setNudge] = useState<Nudge>(NO_NUDGE)
+  const [lineThickness, setLineThickness] = useState(DEFAULT_LINE_THICKNESS)
   const [view, setView] = useState<View>(NO_VIEW)
   // The picture's own shape, so the fullscreen stage can fit it instead of guessing at 16:9.
   const [aspect, setAspect] = useState<number | null>(null)
@@ -229,8 +236,7 @@ export function CastStage({
       if (!transform) return
 
       context.strokeStyle = OVERLAY_COLOUR
-      // Width tracks the display. Making it adjustable from here is #18.
-      context.lineWidth = Math.max(1, canvas.width / 900)
+      context.lineWidth = overlayStrokeWidth(canvas.width, lineThickness)
       context.lineJoin = 'round'
       context.lineCap = 'round'
       for (const warped of warpPaths(pattern.outline.paths, transform)) {
@@ -240,7 +246,7 @@ export function CastStage({
 
     frame = requestAnimationFrame(draw)
     return () => cancelAnimationFrame(frame)
-  }, [pattern, calibration, frameSize, cameraMismatch])
+  }, [pattern, calibration, frameSize, cameraMismatch, lineThickness])
 
   // --- pan and zoom ------------------------------------------------------
   const pointers = useRef(new Map<number, { x: number; y: number }>())
@@ -365,6 +371,15 @@ export function CastStage({
       )}
 
       <div className="nudge no-print">
+        <Slider
+          label="Line thickness"
+          value={lineThickness}
+          min={MIN_LINE_THICKNESS}
+          max={MAX_LINE_THICKNESS}
+          step={0.25}
+          format={(v) => `${v.toFixed(2)}×`}
+          onChange={setLineThickness}
+        />
         <Slider
           label="Scale"
           value={nudge.scale}
