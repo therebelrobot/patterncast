@@ -20,7 +20,13 @@ import {
   type ManualCalibration,
   type NormalizedQuad
 } from '../calibration'
-import { formatLength, parseLength, type UnitSystem } from '../units'
+import {
+  convertLength,
+  formatLength,
+  formatQuantity,
+  parseLength,
+  type UnitSystem
+} from '../units'
 
 /**
  * Calibrate from a measured rectangle instead of a printed sheet (#49).
@@ -46,14 +52,26 @@ export function ManualCalibration({
   readonly value: ManualCalibration | null
   readonly onUse: (calibration: ManualCalibration) => void
 }) {
-  const [width, setWidth] = useState(() => (value ? formatLength(value.widthMm, unit) : ''))
-  const [height, setHeight] = useState(() => (value ? formatLength(value.heightMm, unit) : ''))
+  const [width, setWidth] = useState(() => (value ? formatQuantity(value.widthMm, unit) : ''))
+  const [height, setHeight] = useState(() => (value ? formatQuantity(value.heightMm, unit) : ''))
   const [corners, setCorners] = useState<NormalizedQuad>(() => value?.corners ?? DEFAULT_CORNERS)
   const [active, setActive] = useState(0)
   const [stream, setStream] = useState<MediaStream | null>(null)
   const [frame, setFrame] = useState<{ width: number; height: number } | null>(() => null)
   const [deviceId, setDeviceId] = useState<string | undefined>(value?.deviceId)
   const [error, setError] = useState(false)
+
+  // The unit toggle lives on the parent screen and keeps this component mounted, so the fields
+  // have to follow the change. Reformat them from the unit they were written in; remounting here
+  // would stop the camera and throw away the four placed corners.
+  const previousUnit = useRef(unit)
+  useEffect(() => {
+    if (previousUnit.current === unit) return
+    const from = previousUnit.current
+    previousUnit.current = unit
+    setWidth((typed) => convertLength(typed, from, unit))
+    setHeight((typed) => convertLength(typed, from, unit))
+  }, [unit])
 
   const videoRef = useRef<HTMLVideoElement>(null)
   const frameRef = useRef<HTMLDivElement>(null)
