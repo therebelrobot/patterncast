@@ -9,9 +9,29 @@ import {
 } from 'react'
 import { captureFrame } from '../camera'
 import { detectFiducial } from '../detect'
-import { NO_NUDGE, type Homography, type Nudge, type Point } from '../homography'
+import {
+  NO_NUDGE,
+  multiplyHomography,
+  type Homography,
+  type Nudge,
+  type Point
+} from '../homography'
 import { accuracyLine, accuracyOfDetectedCorners, type Accuracy } from '../accuracy'
-import { fiducialSquare, overlayHomographyForReference, warpPaths } from '../overlay'
+import {
+  fiducialSquare,
+  overlayHomographyForReference,
+  pixelsPerMillimetre,
+  warpPaths
+} from '../overlay'
+import {
+  NO_PATTERN_TRANSFORM,
+  PHYSICAL_NUDGE_MM,
+  isTransformed,
+  mirrorPattern,
+  patternTransformHomography,
+  rotatePattern,
+  type PatternTransform
+} from '../patternTransform'
 import {
   PRINTED_CALIBRATION,
   frameCorners,
@@ -96,10 +116,13 @@ export function CastStage({
   const overlayRef = useRef<HTMLCanvasElement>(null)
   const cornersRef = useRef<readonly Point[] | null>(null)
   const nudgeRef = useRef<Nudge>(NO_NUDGE)
+  const patternTransformRef = useRef<PatternTransform>(NO_PATTERN_TRANSFORM)
 
   const [status, setStatus] = useState<Status>('starting')
   const [accuracy, setAccuracy] = useState<Accuracy | null>(null)
   const [nudge, setNudge] = useState<Nudge>(NO_NUDGE)
+  /** A deliberate pose change, kept separate from the calibration nudge and from the view. */
+  const [patternTransform, setPatternTransform] = useState<PatternTransform>(NO_PATTERN_TRANSFORM)
   const [lineThickness, setLineThickness] = useState(DEFAULT_LINE_THICKNESS)
   const [view, setView] = useState<View>(NO_VIEW)
   // The picture's own shape, so the fullscreen stage can fit it instead of guessing at 16:9.
@@ -113,6 +136,10 @@ export function CastStage({
   useEffect(() => {
     nudgeRef.current = nudge
   }, [nudge])
+
+  useEffect(() => {
+    patternTransformRef.current = patternTransform
+  }, [patternTransform])
 
   // Attach whatever stream we were given. The element is only ever a viewer; the owner of the
   // stream decides when its tracks end.
@@ -224,7 +251,7 @@ export function CastStage({
         : cornersRef.current
       if (!corners) return
 
-      const transform: Homography | null = overlayHomographyForReference({
+      const solve: Homography | null = overlayHomographyForReference({
         detected: corners,
         reference:
           calibration.method === 'manual'
@@ -233,7 +260,20 @@ export function CastStage({
         mmPerPx: pattern.outline.widthMm / pattern.outline.widthPx,
         nudge: nudgeRef.current
       })
-      if (!transform) return
+      if (!solve) return
+
+      const pose = patternTransformRef.current
+      // The deliberate pose is applied in page space before the solve, so it never changes what
+      // calibration or the accuracy figure mean. Both are composed from the same page centre.
+      const transform = isTransformed(pose)
+        ? multiplyHomography(
+            solve,
+            patternTransformHomography(pose, {
+              width: pattern.outline.widthPx,
+              height: pattern.outline.heightPx
+            })
+          )
+        : solve
 
       context.strokeStyle = OVERLAY_COLOUR
       context.lineWidth = overlayStrokeWidth(canvas.width, lineThickness)
@@ -313,6 +353,82 @@ export function CastStage({
 
   const resetView = (): void => setView(NO_VIEW)
 
+  // A fixed physical step for the arrow keys, taken at the calibration's own scale. It moves the
+  // overlay by a known distance without touching a slider or the calibration itself.
+  const nudgeByStep = useCallback(
+    (dx: number, dy: number): void => {
+      const corners =
+        calibration.method === 'manual'
+          ? frameSize
+            ? frameCorners(calibration.corners, frameSize.width, frameSize.height)
+            : null
+          : cornersRef.current
+      if (!corners) return
+      const per = pixelsPerMillimetre(
+        corners,
+        calibration.method === 'manual' ? calibration.widthMm : FIDUCIAL_SIZE_MM,
+        calibration.method === 'manual' ? calibration.heightMm : FIDUCIAL_SIZE_MM
+      )
+      if (!per) return
+      const step = PHYSICAL_NUDGE_MM * per
+      setNudge((current) => ({
+        ...current,
+        offsetX: current.offsetX + dx * step,
+        offsetY: current.offsetY + dy * step
+      }))
+    },
+    [calibration, frameSize]
+  )
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (event.ctrlKey || event.metaKey || event.altKey) return
+      const target = event.target
+      if (
+        target instanceof HTMLElement &&
+        (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))
+      ) {
+        return
+      }
+
+      switch (event.key.toLowerCase()) {
+        case 'h':
+          setPatternTransform((current) => mirrorPattern(current, 'horizontal'))
+          break
+        case 'v':
+          setPatternTransform((current) => mirrorPattern(current, 'vertical'))
+          break
+        case 'r':
+          setPatternTransform((current) => rotatePattern(current, 1))
+          break
+        case 'c':
+          setPatternTransform((current) => rotatePattern(current, -1))
+          break
+        case '0':
+          setPatternTransform(NO_PATTERN_TRANSFORM)
+          break
+        case 'arrowleft':
+          event.preventDefault()
+          nudgeByStep(-1, 0)
+          break
+        case 'arrowright':
+          event.preventDefault()
+          nudgeByStep(1, 0)
+          break
+        case 'arrowup':
+          event.preventDefault()
+          nudgeByStep(0, -1)
+          break
+        case 'arrowdown':
+          event.preventDefault()
+          nudgeByStep(0, 1)
+          break
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [nudgeByStep])
+
   const bounds = sizeOf()
   const settled = clampView(view, { width: bounds.width, height: bounds.height })
   const line = accuracy
@@ -369,6 +485,54 @@ export function CastStage({
           )}
         </div>
       )}
+
+      <div className="pattern-controls no-print" role="group" aria-label="Pattern transform">
+        <button
+          type="button"
+          aria-label="Mirror horizontally"
+          aria-keyshortcuts="H"
+          aria-pressed={patternTransform.flipH}
+          onClick={() => setPatternTransform((current) => mirrorPattern(current, 'horizontal'))}
+        >
+          Mirror H <kbd>H</kbd>
+        </button>
+        <button
+          type="button"
+          aria-label="Mirror vertically"
+          aria-keyshortcuts="V"
+          aria-pressed={patternTransform.flipV}
+          onClick={() => setPatternTransform((current) => mirrorPattern(current, 'vertical'))}
+        >
+          Mirror V <kbd>V</kbd>
+        </button>
+        <button
+          type="button"
+          aria-label="Rotate clockwise"
+          aria-keyshortcuts="R"
+          onClick={() => setPatternTransform((current) => rotatePattern(current, 1))}
+        >
+          Turn ↻ <kbd>R</kbd>
+        </button>
+        <button
+          type="button"
+          aria-label="Rotate anticlockwise"
+          aria-keyshortcuts="C"
+          onClick={() => setPatternTransform((current) => rotatePattern(current, -1))}
+        >
+          Turn ↺ <kbd>C</kbd>
+        </button>
+        {isTransformed(patternTransform) && (
+          <button
+            type="button"
+            aria-label="Reset pattern transform"
+            aria-keyshortcuts="0"
+            className="link"
+            onClick={() => setPatternTransform(NO_PATTERN_TRANSFORM)}
+          >
+            Reset pattern <kbd>0</kbd>
+          </button>
+        )}
+      </div>
 
       <div className="nudge no-print">
         <Slider
