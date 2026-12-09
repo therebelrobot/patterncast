@@ -10,7 +10,7 @@ import {
 import { captureFrame } from '../camera'
 import { detectFiducial } from '../detect'
 import { NO_NUDGE, type Homography, type Nudge, type Point } from '../homography'
-import { accuracyOfDetectedCorners, type Accuracy } from '../accuracy'
+import { accuracyLine, accuracyOfDetectedCorners, type Accuracy } from '../accuracy'
 import { fiducialSquare, overlayHomographyForReference, warpPaths } from '../overlay'
 import {
   PRINTED_CALIBRATION,
@@ -315,6 +315,9 @@ export function CastStage({
 
   const bounds = sizeOf()
   const settled = clampView(view, { width: bounds.width, height: bounds.height })
+  const line = accuracy
+    ? accuracyLine(accuracy, unit, calibration.method === 'manual' ? 'the first corner' : 'the marker')
+    : null
   // The fullscreen stage fits the picture by its own shape rather than assuming a camera's 16:9.
   const stageStyle = {
     ...(zoomable ? { transform: viewTransform(settled) } : {}),
@@ -419,15 +422,11 @@ export function CastStage({
       </div>
 
       <div className={`accuracy ${accuracy?.verdict ?? ''} no-print`}>
-        {accuracy && (
+        {line && (
           <p className="accuracy-headline">
-            Good to about <strong>±{formatLength(accuracy.errorMm, unit)}</strong> at{' '}
-            {calibration.method === 'manual' ? 'the first corner' : 'the marker'}
-            {accuracy.verdict === 'coarse'
-              ? calibration.method === 'manual'
-                ? '. Too coarse to cut against — fill more of the frame when calibrating.'
-                : '. Move closer: too coarse to cut against.'
-              : '.'}
+            {line.lead}
+            <strong>{line.measurement}</strong>
+            {line.tail}
           </p>
         )}
         <p className="caveat">
