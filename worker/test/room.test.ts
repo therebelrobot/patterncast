@@ -273,6 +273,40 @@ test('a message flood closes the sender', async (t) => {
   b.close()
 })
 
+test('a flood closes only the sender, not the other peer', async (t) => {
+  if (!mf) return t.skip('workerd is unavailable in this environment')
+
+  const room = await newRoom()
+  const a = await connect(mf, room.url)
+  const b = await connect(mf, room.url)
+  assert.ok(b)
+
+  const closed = nextClose(a)
+  try {
+    for (let i = 0; i < 200; i += 1) a.send('tick')
+  } catch {
+    // The socket closes mid-flood; that is the point.
+  }
+  assert.equal(await closed, 1008)
+
+  // The innocent peer has sent one frame. A room-wide counter would already be over the limit and
+  // would close it here; a per-socket counter leaves it free to finish pairing.
+  const bClosed = nextClose(b)
+  try {
+    b.send('one ordinary signal frame')
+  } catch {
+    // Kept open so the assertion below reports the real failure.
+  }
+  const outcome = await Promise.race([
+    bClosed.then((code) => `closed with ${code}`),
+    new Promise<string>((resolve) => setTimeout(() => resolve('open'), 300))
+  ])
+  assert.equal(outcome, 'open', 'a peer that did not flood must stay connected')
+  assert.equal(b.readyState, WebSocket.OPEN)
+
+  b.close()
+})
+
 test('the relay can be switched off', async (t) => {
   const instance = await startInstance({ RELAY_ENABLED: 'false' })
   if (!instance) return t.skip('workerd is unavailable in this environment')
