@@ -67,6 +67,34 @@ const RATE_MAX_MESSAGES = 120
 const PEER_JOINED: SignalMessage = { type: 'peer-joined' }
 const PEER_LEFT: SignalMessage = { type: 'peer-left' }
 
+/** One socket's message window. Stored on the socket so one peer cannot spend another's budget. */
+interface RateWindow {
+  readonly start: number
+  readonly count: number
+}
+
+/**
+ * Whether this socket may send one more frame in its own window.
+ *
+ * The counter lives in the socket's attachment rather than on the Durable Object: a room holds two
+ * peers, and the object hibernates between messages, so a shared in-memory counter would both punish
+ * the innocent peer for a flood and lose its place on wake. The attachment travels with the socket
+ * through hibernation.
+ */
+function withinRateLimit(ws: WebSocket, now: number): boolean {
+  const stored = ws.deserializeAttachment() as RateWindow | null
+  const current: RateWindow =
+    stored &&
+    typeof stored.start === 'number' &&
+    typeof stored.count === 'number' &&
+    now - stored.start <= RATE_WINDOW_MS
+      ? stored
+      : { start: now, count: 0 }
+  const next: RateWindow = { start: current.start, count: current.count + 1 }
+  ws.serializeAttachment(next)
+  return next.count <= RATE_MAX_MESSAGES
+}
+
 /**
  * One room. Uses the WebSocket Hibernation API: the object sleeps while clients stay connected and
  * wakes on a message, so an idle room costs nothing.
@@ -76,8 +104,6 @@ const PEER_LEFT: SignalMessage = { type: 'peer-left' }
  */
 export class Room {
   private readonly ctx: DurableObjectState
-  private windowStart = 0
-  private windowCount = 0
 
   constructor(ctx: DurableObjectState, _env: Env) {
     this.ctx = ctx
@@ -137,13 +163,7 @@ export class Room {
       return
     }
 
-    const now = Date.now()
-    if (now - this.windowStart > RATE_WINDOW_MS) {
-      this.windowStart = now
-      this.windowCount = 0
-    }
-    this.windowCount += 1
-    if (this.windowCount > RATE_MAX_MESSAGES) {
+    if (!withinRateLimit(ws, Date.now())) {
       ws.close(1008, 'rate limited')
       return
     }
