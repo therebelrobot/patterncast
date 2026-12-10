@@ -24,11 +24,16 @@ import {
   warpPaths
 } from '../overlay'
 import {
+  MAX_RESIZE_PERCENT,
+  MIN_RESIZE_PERCENT,
   NO_PATTERN_TRANSFORM,
   PHYSICAL_NUDGE_MM,
+  RESIZE_STEP_PERCENT,
+  isResized,
   isTransformed,
   mirrorPattern,
   patternTransformHomography,
+  resizePattern,
   rotatePattern,
   type PatternTransform
 } from '../patternTransform'
@@ -534,6 +539,55 @@ export function CastStage({
         )}
       </div>
 
+      <div className="resize-controls no-print" role="group" aria-label="Pattern size">
+        <label htmlFor="resize-percent">Pattern size</label>
+        <button
+          type="button"
+          aria-label="Smaller pattern"
+          onClick={() =>
+            setPatternTransform((current) =>
+              resizePattern(current, current.resizePercent - RESIZE_STEP_PERCENT)
+            )
+          }
+        >
+          −
+        </button>
+        <input
+          id="resize-percent"
+          type="number"
+          inputMode="numeric"
+          min={MIN_RESIZE_PERCENT}
+          max={MAX_RESIZE_PERCENT}
+          step={1}
+          value={patternTransform.resizePercent}
+          onChange={(event) =>
+            setPatternTransform((current) => resizePattern(current, Number(event.target.value)))
+          }
+        />
+        <button
+          type="button"
+          aria-label="Larger pattern"
+          onClick={() =>
+            setPatternTransform((current) =>
+              resizePattern(current, current.resizePercent + RESIZE_STEP_PERCENT)
+            )
+          }
+        >
+          +
+        </button>
+        <output aria-live="polite">{patternTransform.resizePercent}%</output>
+        {isResized(patternTransform) && <span className="not-one-to-one-badge">NOT 1:1</span>}
+        {isResized(patternTransform) && (
+          <button
+            type="button"
+            className="link"
+            onClick={() => setPatternTransform((current) => resizePattern(current, 100))}
+          >
+            Back to 100%
+          </button>
+        )}
+      </div>
+
       <div className="nudge no-print">
         <Slider
           label="Line thickness"
@@ -591,6 +645,12 @@ export function CastStage({
             {line.lead}
             <strong>{line.measurement}</strong>
             {line.tail}
+          </p>
+        )}
+        {isResized(patternTransform) && (
+          <p className="not-one-to-one">
+            The pattern is deliberately at {patternTransform.resizePercent}%, so this cast is not
+            1:1. The reading above is about the solve, not the resize.
           </p>
         )}
         <p className="caveat">

@@ -1,12 +1,17 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
+  MAX_RESIZE_PERCENT,
+  MIN_RESIZE_PERCENT,
   NO_PATTERN_TRANSFORM,
   PHYSICAL_NUDGE_MM,
+  RESIZE_STEP_PERCENT,
   applyPatternTransform,
+  isResized,
   isTransformed,
   mirrorPattern,
   patternTransformHomography,
+  resizePattern,
   rotatePattern
 } from '../client/patternTransform'
 import { NO_NUDGE, multiplyHomography } from '../client/homography'
@@ -68,6 +73,43 @@ test('a flip composed before a turn lands where the two operations say', () => {
   closeTo(expected.y, (h[3] * AT.x + h[4] * AT.y + h[5]) / (h[6] * AT.x + h[7] * AT.y + h[8]))
 })
 
+test('a resize scales about the pattern origin, not the screen', () => {
+  const larger = resizePattern(NO_PATTERN_TRANSFORM, 150)
+  assert.deepEqual(applyPatternTransform(AT, larger, PAGE), { x: 225, y: 75 })
+
+  const smaller = resizePattern(NO_PATTERN_TRANSFORM, 50)
+  assert.deepEqual(applyPatternTransform(AT, smaller, PAGE), { x: 75, y: 25 })
+
+  // The origin itself never moves, whatever the size.
+  closeTo(applyPatternTransform({ x: 0, y: 0 }, larger, PAGE).x, 0)
+  closeTo(applyPatternTransform({ x: 0, y: 0 }, larger, PAGE).y, 0)
+})
+
+test('resize is guarded, rounded, and independent of the pose', () => {
+  assert.equal(resizePattern(NO_PATTERN_TRANSFORM, 10).resizePercent, MIN_RESIZE_PERCENT)
+  assert.equal(resizePattern(NO_PATTERN_TRANSFORM, 500).resizePercent, MAX_RESIZE_PERCENT)
+  assert.equal(resizePattern(NO_PATTERN_TRANSFORM, 89.6).resizePercent, 90)
+  assert.equal(resizePattern(NO_PATTERN_TRANSFORM, Number.NaN).resizePercent, 100)
+  assert.equal(RESIZE_STEP_PERCENT, 10)
+
+  const turned = rotatePattern(NO_PATTERN_TRANSFORM, 1)
+  const sized = resizePattern(turned, 90)
+  assert.equal(sized.quarterTurns, 1)
+  assert.equal(sized.resizePercent, 90)
+  assert.ok(isResized(sized))
+  assert.ok(isTransformed(sized))
+  assert.ok(!isResized(turned))
+  assert.ok(!isResized(resizePattern(sized, 100)))
+})
+
+test('a flip after a resize acts on the resized page centre', () => {
+  const composed = mirrorPattern(resizePattern(NO_PATTERN_TRANSFORM, 50), 'horizontal')
+
+  // Scaling about the origin gives (75, 25) on a 100 × 50 page; mirroring about that page's
+  // centre lands at x = 2 × 50 − 75 = 25.
+  assert.deepEqual(applyPatternTransform(AT, composed, PAGE), { x: 25, y: 25 })
+})
+
 test('turn counts normalise and mirror toggles do not stack', () => {
   assert.equal(rotatePattern(NO_PATTERN_TRANSFORM, -1).quarterTurns, 3)
   assert.equal(rotatePattern(rotatePattern(NO_PATTERN_TRANSFORM, 3), 2).quarterTurns, 1)
@@ -105,6 +147,42 @@ test('the pose is applied before the solve, not instead of it', () => {
   const composed = multiplyHomography(solve, patternTransformHomography(pose, PAGE))
   const viaComposition = warpCommands([{ op: 'L', x: AT.x, y: AT.y }], composed)[0]
   const transformed = applyPatternTransform(AT, pose, PAGE)
+  const viaTransform = warpCommands([{ op: 'L', x: transformed.x, y: transformed.y }], solve)[0]
+  assert.ok(viaComposition && viaComposition.op === 'L')
+  assert.ok(viaTransform && viaTransform.op === 'L')
+  if (!viaComposition || viaComposition.op !== 'L') return
+  if (!viaTransform || viaTransform.op !== 'L') return
+  closeTo(viaComposition.x, viaTransform.x)
+  closeTo(viaComposition.y, viaTransform.y)
+})
+
+test('a resize stays out of the solve and out of the accuracy figure', () => {
+  const pose = resizePattern(mirrorPattern(NO_PATTERN_TRANSFORM, 'horizontal'), 90)
+  const detected = [
+    { x: 10, y: 20 },
+    { x: 410, y: 20 },
+    { x: 410, y: 220 },
+    { x: 10, y: 220 }
+  ]
+  const solve = overlayHomographyForReference({
+    detected,
+    reference: [
+      { x: 0, y: 0 },
+      { x: 200, y: 0 },
+      { x: 200, y: 100 },
+      { x: 0, y: 100 }
+    ],
+    mmPerPx: 1,
+    nudge: NO_NUDGE
+  })
+  assert.ok(solve)
+  if (!solve) return
+
+  // The solve is built only from the detected marker and the nudge; the deliberate size is
+  // composed on afterwards, the same way every other pose change is.
+  const composed = multiplyHomography(solve, patternTransformHomography(pose, PAGE))
+  const transformed = applyPatternTransform(AT, pose, PAGE)
+  const viaComposition = warpCommands([{ op: 'L', x: AT.x, y: AT.y }], composed)[0]
   const viaTransform = warpCommands([{ op: 'L', x: transformed.x, y: transformed.y }], solve)[0]
   assert.ok(viaComposition && viaComposition.op === 'L')
   assert.ok(viaTransform && viaTransform.op === 'L')
