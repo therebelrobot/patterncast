@@ -109,16 +109,18 @@ test('a pattern draws through the manual homography', async ({ page }) => {
 
   await openCast(page)
   await expect(page.locator('.stage-status')).toHaveCount(0)
-  // Count the overlay's coloured pixels: a drawn pattern, not just a live camera picture.
-  const ink = await page.evaluate(() => {
-    const canvas = document.querySelector<HTMLCanvasElement>('canvas.overlay')
-    if (!canvas) return -1
-    const data = canvas.getContext('2d')?.getImageData(0, 0, canvas.width, canvas.height).data
-    if (!data) return -1
-    let count = 0
-    for (let i = 3; i < data.length; i += 4) if ((data[i] ?? 0) > 0) count += 1
-    return count
-  })
-  expect(ink).toBeGreaterThan(0)
+  // Count the overlay's coloured pixels: a drawn pattern, not just a live camera picture. The
+  // first paint follows the video's metadata, so poll for it instead of reading a cleared canvas.
+  const inkOf = (): Promise<number> =>
+    page.evaluate(() => {
+      const canvas = document.querySelector<HTMLCanvasElement>('canvas.overlay')
+      if (!canvas) return -1
+      const data = canvas.getContext('2d')?.getImageData(0, 0, canvas.width, canvas.height).data
+      if (!data) return -1
+      let count = 0
+      for (let i = 3; i < data.length; i += 4) if ((data[i] ?? 0) > 0) count += 1
+      return count
+    })
+  await expect.poll(inkOf, { timeout: 5_000 }).toBeGreaterThan(0)
   await shoot(page, '49-cast-pattern')
 })

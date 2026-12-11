@@ -301,7 +301,9 @@ export function CastStage({
       }
     }
 
-    frame = requestAnimationFrame(draw)
+    // Paint once now, not only on the next frame: a control change or a new frame size must never
+    // leave the canvas cleared with the new picture not yet drawn.
+    draw()
     return () => cancelAnimationFrame(frame)
   }, [pattern, calibration, frameSize, cameraMismatch, lineThickness, lineColourId])
 
