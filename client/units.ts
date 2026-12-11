@@ -66,7 +66,7 @@ export function parseQuantity(input: string): number | null {
     .toLowerCase()
     .replace(/[\u2019'"]/g, '')
     .replace(/,/g, '.')
-    .replace(/\b(?:in|inch|inches|mm|millimet(?:er|re)s?)\b/g, '')
+    .replace(/(?:in|inch|inches|mm|millimet(?:er|re)s?)\b/g, '')
     .trim()
   if (!cleaned) return null
 
@@ -89,8 +89,12 @@ export function parseQuantity(input: string): number | null {
   // A stray slash is a typo, not a number: refuse it rather than reading the part before it.
   if (cleaned.includes('/')) return null
 
-  const decimal = Number.parseFloat(cleaned)
-  return Number.isFinite(decimal) ? decimal : null
+  // A field is text so a fractional inch can be typed, so the numeric form must be read whole:
+  // `parseFloat` would accept the "5" in "5abc" and turn a typo into a real measurement.
+  const decimal = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.exec(cleaned)
+  if (!decimal) return null
+  const value = Number(decimal[0])
+  return Number.isFinite(value) ? value : null
 }
 
 function trim(value: number): string {
