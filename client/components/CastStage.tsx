@@ -54,6 +54,12 @@ import {
   MIN_LINE_THICKNESS,
   overlayStrokeWidth
 } from '../lineWidth'
+import {
+  DEFAULT_LINE_COLOUR,
+  LINE_COLOUR_PRESETS,
+  lineColourById,
+  swatchOf
+} from '../lineColour'
 import { DEFAULT_UNITS, formatLength, type UnitSystem } from '../units'
 import { pathFromCommands } from '../renderOutline'
 import {
@@ -84,8 +90,6 @@ const DETECT_INTERVAL_MS = 120
 
 /** How much each detection pulls the tracked corners toward the new ones, so the overlay glides. */
 const TRACK_SMOOTHING = 0.4
-
-const OVERLAY_COLOUR = '#ff2d55'
 
 /** One press of the zoom buttons. */
 const ZOOM_STEP = 1.5
@@ -129,6 +133,8 @@ export function CastStage({
   /** A deliberate pose change, kept separate from the calibration nudge and from the view. */
   const [patternTransform, setPatternTransform] = useState<PatternTransform>(NO_PATTERN_TRANSFORM)
   const [lineThickness, setLineThickness] = useState(DEFAULT_LINE_THICKNESS)
+  /** Legibility only: session state, never written anywhere. */
+  const [lineColourId, setLineColourId] = useState(DEFAULT_LINE_COLOUR.id)
   const [view, setView] = useState<View>(NO_VIEW)
   // The picture's own shape, so the fullscreen stage can fit it instead of guessing at 16:9.
   const [aspect, setAspect] = useState<number | null>(null)
@@ -280,18 +286,24 @@ export function CastStage({
           )
         : solve
 
-      context.strokeStyle = OVERLAY_COLOUR
-      context.lineWidth = overlayStrokeWidth(canvas.width, lineThickness)
+      const colour = lineColourById(lineColourId)
+      const baseWidth = overlayStrokeWidth(canvas.width, lineThickness)
+      const paths = warpPaths(pattern.outline.paths, transform).map((warped) =>
+        pathFromCommands(warped.commands)
+      )
       context.lineJoin = 'round'
       context.lineCap = 'round'
-      for (const warped of warpPaths(pattern.outline.paths, transform)) {
-        context.stroke(pathFromCommands(warped.commands))
+      // Outer strokes first, core last. Colour and width only: the geometry comes from the solve.
+      for (const layer of colour.strokes) {
+        context.strokeStyle = layer.colour
+        context.lineWidth = baseWidth * layer.width
+        for (const path of paths) context.stroke(path)
       }
     }
 
     frame = requestAnimationFrame(draw)
     return () => cancelAnimationFrame(frame)
-  }, [pattern, calibration, frameSize, cameraMismatch, lineThickness])
+  }, [pattern, calibration, frameSize, cameraMismatch, lineThickness, lineColourId])
 
   // --- pan and zoom ------------------------------------------------------
   const pointers = useRef(new Map<number, { x: number; y: number }>())
@@ -589,6 +601,27 @@ export function CastStage({
       </div>
 
       <div className="nudge no-print">
+        <div className="line-colour-controls" role="group" aria-label="Overlay colour">
+          <span className="line-colour-label">Line colour</span>
+          {LINE_COLOUR_PRESETS.map((preset) => {
+            const { core, halo } = swatchOf(preset)
+            return (
+              <button
+                key={preset.id}
+                type="button"
+                aria-label={preset.label}
+                aria-pressed={lineColourId === preset.id}
+                onClick={() => setLineColourId(preset.id)}
+              >
+                <span
+                  className="line-colour-swatch"
+                  style={{ background: core, borderColor: halo }}
+                />
+                {preset.label}
+              </button>
+            )
+          })}
+        </div>
         <Slider
           label="Line thickness"
           value={lineThickness}
