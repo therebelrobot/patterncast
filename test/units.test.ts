@@ -79,3 +79,21 @@ test('unusable measurements are refused, not guessed', () => {
   assert.equal(parseLength('5/', 'imperial'), null)
   assert.equal(parseLength('5/0', 'imperial'), null)
 })
+
+test('trailing junk is refused, not read as the number before it', () => {
+  assert.equal(parseLength('5abc', 'imperial'), null)
+  assert.equal(parseLength('12inches!!', 'imperial'), null)
+  assert.equal(parseLength('5.5.5', 'imperial'), null)
+  assert.equal(parseLength('0x10', 'imperial'), null)
+  assert.equal(parseLength('1e3', 'imperial'), null)
+  assert.equal(parseLength('5.5.5', 'metric'), null)
+  assert.equal(parseQuantity('5abc'), null)
+  // An unusable entry stays exactly as typed, so a half-finished measurement is not rewritten.
+  assert.equal(convertLength('5abc', 'imperial', 'metric'), '5abc')
+})
+
+test('a unit written without a space is still understood', () => {
+  assert.equal(parseLength('5in', 'imperial'), 5 * INCH_MM)
+  assert.equal(parseLength('5 5/8in', 'imperial'), 5.625 * INCH_MM)
+  assert.equal(parseLength('100mm', 'metric'), 100)
+})
