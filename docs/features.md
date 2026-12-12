@@ -101,8 +101,11 @@ overlap with the end of it if there are two people.
   changes; the camera image stays the real world.
 - **#18 — line thickness.** Already filed; lands naturally beside the colour control.
 - **#61 — zoom to a point and fit view.** Reuses the focus-aware zoom already in
-  [`client/zoom.ts`](../client/zoom.ts), with a documented ceiling where magnification stops
-  being useful.
+  [`client/zoom.ts`](../client/zoom.ts). A tap takes one 1.5× step about the tapped point; Fit
+  returns to the whole frame and the next tap (or Back to zoom) restores the view it gave up. The
+  ceiling is **4×**, past which a 720p frame is empty magnification: `clampView` and `zoomAt`
+  enforce it for taps, pinch, buttons and keys alike. Keys are `+`, `−` and `F`; the video and
+  overlay stay in one transform throughout.
 
 **Exit criteria.** Mirror, rotate, reset, colour, thickness and point zoom all work from the cast
 view; composed transforms have tests; the overlay stays locked to the video through every
