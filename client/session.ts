@@ -119,6 +119,14 @@ let reconnectTimer: number | undefined
 /** The rig's offer, kept if it lands before the person has confirmed a typed code. */
 let pendingOffer: string | null = null
 
+/**
+ * ICE from the rig can arrive before the peer connection exists — all of it while a person compares
+ * the fingerprint on the typed-code path, or briefly while `answerOffer` gathers its identity and
+ * TURN servers. Keep those candidates until the link is created; `rtc.ts` buffers them again until
+ * the remote description lands. Session-scoped, so none survives into a new pairing.
+ */
+let earlyCandidates: RTCIceCandidateInit[] = []
+
 /** What the SDP must be signed with: the ticket's fingerprint, or the one the person confirmed. */
 let expected: string | null = null
 
@@ -188,6 +196,7 @@ function teardown(): void {
   camera?.stop()
   camera = null
   pendingOffer = null
+  earlyCandidates = []
   expected = null
   identity = null
 }
@@ -274,6 +283,7 @@ async function offerToPeer(): Promise<void> {
       onConnectionState: handleConnectionState,
       onTransport: (transport) => set({ transport })
     })
+    releaseCandidates()
     set({ status: 'connecting' })
     startDeadline()
     await link.offer(camera.stream)
@@ -373,6 +383,23 @@ export function rejectPeer(): void {
   set({ status: 'failed', error: 'Stopped. If that was not the rig, do not use that code again.' })
 }
 
+/**
+ * A candidate the room delivered before there was a link to apply it to. Keeping it here, rather
+ * than dropping it at the optional call site, is what lets a typed-code pairing connect after the
+ * person confirms a fingerprint several seconds after the rig sent its ICE.
+ */
+function holdCandidate(payload: unknown): void {
+  const envelope = readEnvelope(payload)
+  if (!envelope || envelope.kind !== 'candidate' || !envelope.candidate) return
+  if (link) void link.candidate(envelope.candidate)
+  else earlyCandidates.push(envelope.candidate)
+}
+
+/** Hand the held candidates to the link the moment it exists; `rtc.ts` queues them until ready. */
+function releaseCandidates(): void {
+  for (const candidate of earlyCandidates.splice(0)) void link?.candidate(candidate)
+}
+
 async function handleSignal(payload: unknown): Promise<void> {
   const envelope = readEnvelope(payload)
   if (!envelope) return
@@ -388,7 +415,7 @@ async function handleSignal(payload: unknown): Promise<void> {
         await answerOffer(envelope.sdp)
         return
       case 'candidate':
-        await link?.candidate(envelope.candidate)
+        holdCandidate(payload)
         return
       case 'answer':
         return
@@ -401,7 +428,7 @@ async function handleSignal(payload: unknown): Promise<void> {
         await link?.acceptAnswer(envelope.sdp)
         return
       case 'candidate':
-        await link?.candidate(envelope.candidate)
+        holdCandidate(payload)
         return
       case 'offer':
         return
@@ -431,6 +458,7 @@ async function answerOffer(sdp: string): Promise<void> {
       onConnectionState: handleConnectionState,
       onTransport: (transport) => set({ transport })
     })
+    releaseCandidates()
     set({ status: 'connecting' })
     startDeadline()
     await link.answer(sdp)
