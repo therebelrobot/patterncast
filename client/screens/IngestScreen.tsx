@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import {
   DEFAULT_OVERLAP_MM,
+  SINGLE_PAGE,
   assemblePages,
   type Layout,
   type PageAlign,
   type PageOrder
 } from '../assemble'
 import { countPages, outlinePages } from '../pdf'
+import { outlineSvg, type SvgOutline } from '../svg'
 import { renderOutline } from '../renderOutline'
 import type { Pattern } from '../pattern'
 import { formatLength, parseLength, type UnitSystem } from '../units'
@@ -26,6 +28,18 @@ interface OpenedFile {
   readonly name: string
   readonly bytes: ArrayBuffer
   readonly pageCount: number
+  readonly kind: 'pdf' | 'svg'
+  /** Kept for an SVG so a DPI change can re-size it without picking the file again. */
+  readonly svgText?: string
+  /** True when the SVG has no physical units and can be sized by DPI. */
+  readonly svgUnitless?: boolean
+  /** The DPI the current outline was sized at. */
+  readonly svgDpi?: number
+}
+
+/** SVG is read here, not by pdf.js, so the file type has to come from the name or MIME. */
+function isSvg(name: string, type: string): boolean {
+  return /\.svg$/i.test(name) || type === 'image/svg+xml'
 }
 
 /** The last file opened, so a trip to Calibrate and back does not make the person pick it again. */
@@ -49,6 +63,7 @@ export function IngestScreen({
   const [order, setOrder] = useState<PageOrder>('row')
   const [align, setAlign] = useState<PageAlign>('top')
   const [overlap, setOverlap] = useState(() => overlapFor(unit))
+  const [svgDpi, setSvgDpi] = useState(() => String(lastOpened?.svgDpi ?? 96))
   const [busy, setBusy] = useState<'reading' | 'assembling' | null>(null)
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -76,10 +91,31 @@ export function IngestScreen({
   async function read(picked: File): Promise<void> {
     setBusy('reading')
     setError(null)
+    setSvgDpi('96')
     try {
       const bytes = await picked.arrayBuffer()
+      if (isSvg(picked.name, picked.type)) {
+        const text = new TextDecoder().decode(bytes)
+        const outline = outlineSvg(text)
+        const opened: OpenedFile = {
+          name: picked.name,
+          bytes,
+          pageCount: 1,
+          kind: 'svg',
+          svgText: text,
+          svgUnitless: outline.unitless,
+          svgDpi: outline.usedDpi
+        }
+        lastOpened = opened
+        setFile(opened)
+        setRange({ from: 1, to: 1 })
+        setSvgDpi(String(outline.usedDpi))
+        emitSvg(opened, outline)
+        return
+      }
+
       const pageCount = await countPages(copy(bytes))
-      const opened: OpenedFile = { name: picked.name, bytes, pageCount }
+      const opened: OpenedFile = { name: picked.name, bytes, pageCount, kind: 'pdf' }
       lastOpened = opened
       setFile(opened)
       setRange({ from: 1, to: pageCount })
@@ -104,6 +140,29 @@ export function IngestScreen({
       )
     } finally {
       setBusy(null)
+    }
+  }
+
+  function emitSvg(opened: OpenedFile, outline: SvgOutline): void {
+    onPattern({
+      name: opened.name,
+      pageCount: 1,
+      range: { from: 1, to: 1 },
+      layout: SINGLE_PAGE,
+      outline
+    })
+  }
+
+  function changeDpi(value: string): void {
+    setSvgDpi(value)
+    const dpi = Number(value)
+    if (!file?.svgText || !(dpi > 0)) return
+    try {
+      emitSvg(file, outlineSvg(file.svgText, { dpi }))
+      lastOpened = { ...file, svgDpi: dpi }
+      setError(null)
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : String(cause))
     }
   }
 
@@ -156,10 +215,10 @@ export function IngestScreen({
   return (
     <section className="ingest">
       <label className="drop">
-        <span>Open a pattern PDF</span>
+        <span>Open a pattern PDF or SVG</span>
         <input
           type="file"
-          accept="application/pdf"
+          accept=".pdf,.svg,application/pdf,image/svg+xml"
           onChange={(event) => {
             const picked = event.target.files?.[0]
             event.target.value = ''
@@ -169,6 +228,29 @@ export function IngestScreen({
       </label>
 
       {busy === 'reading' && <p className="note">Reading the pattern…</p>}
+
+      {file?.kind === 'svg' && file.svgUnitless && (
+        <form className="tile-form" onSubmit={(event) => event.preventDefault()}>
+          <fieldset>
+            <legend>Picture size</legend>
+            <div className="fields">
+              <label>
+                DPI
+                <input
+                  type="number"
+                  min={1}
+                  max={1200}
+                  value={svgDpi}
+                  onChange={(event) => changeDpi(event.target.value)}
+                />
+              </label>
+              <p className="hint">
+                This SVG has no physical units. Set the DPI it was drawn at to give the cast a true size.
+              </p>
+            </div>
+          </fieldset>
+        </form>
+      )}
 
       {file && file.pageCount > 1 && (
         <form className="tile-form" onSubmit={submit}>
