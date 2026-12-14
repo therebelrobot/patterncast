@@ -147,6 +147,21 @@ function awaitingRoom(): boolean {
 }
 
 /**
+ * The other device is gone. Once live, the cast simply ends; before that the pairing can no longer
+ * finish, so fail it instead of leaving the person on a Compare or Waiting screen for a peer that
+ * has already left. Terminal and not-yet-in-a-room statuses are left alone.
+ */
+function peerLeft(liveMessage: string, pendingMessage: string): void {
+  if (state.status === 'live') {
+    set({ status: 'ended', error: liveMessage })
+    return
+  }
+  if (state.status === 'waiting' || state.status === 'confirm' || state.status === 'connecting') {
+    fail(`${pendingMessage} Pair again, or use this device alone.`)
+  }
+}
+
+/**
  * The handshake never completed. Ask the Worker whether it is up before saying anything about the
  * code: a failed upgrade cannot distinguish an outage from a refusal, and the browser will not say.
  */
@@ -237,8 +252,8 @@ export async function startRig(): Promise<void> {
       role: 'rig',
       fingerprint: id.fingerprint,
       onPeer: (event) => {
-        if (event === 'left' && state.status === 'live') {
-          set({ status: 'ended', error: 'The handheld left.' })
+        if (event === 'left') {
+          peerLeft('The handheld left.', 'The handheld left before the cast was ready.')
         }
       },
       onHello: (hello) => {
@@ -249,7 +264,7 @@ export async function startRig(): Promise<void> {
       onSignal: (payload) => void handleSignal(payload),
       onUnreachable: () => void handleUnreachable(),
       onClosed: (reason) => {
-        if (state.status === 'waiting') fail(reason)
+        if (state.status === 'waiting' || state.status === 'connecting') fail(reason)
       }
     })
 
@@ -321,15 +336,20 @@ async function join(input: { code: string; fingerprint: string | null }): Promis
       role: 'handheld',
       fingerprint: id.fingerprint,
       onPeer: (event) => {
-        if (event === 'left' && state.status === 'live') {
-          set({ status: 'ended', error: 'The rig left. Pair again to reconnect.' })
+        if (event === 'left') {
+          peerLeft(
+            'The rig left. Pair again to reconnect.',
+            'The rig left before the cast was ready.'
+          )
         }
       },
       onHello: (hello) => handleHello(hello.fingerprint, hello.role),
       onSignal: (payload) => void handleSignal(payload),
       onUnreachable: () => void handleUnreachable(),
       onClosed: (reason) => {
-        if (state.status === 'waiting' || state.status === 'connecting') fail(reason)
+        if (state.status === 'waiting' || state.status === 'confirm' || state.status === 'connecting') {
+          fail(reason)
+        }
       }
     })
   } catch (cause) {
