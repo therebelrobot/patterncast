@@ -3,11 +3,13 @@ import assert from 'node:assert/strict'
 import {
   MAX_SCALE,
   NO_VIEW,
+  ZOOM_STEP,
   clampView,
   isMoved,
   panBy,
   viewTransform,
-  zoomAt
+  zoomAt,
+  zoomInAt
 } from '../client/zoom'
 
 /** The stage is the phone: 390 × 500 of picture area. */
@@ -78,4 +80,32 @@ test('a degenerate gesture lands at rest, not at NaN', () => {
     x: 0,
     y: 0
   })
+})
+
+test('a tap zooms one step about the tapped point', () => {
+  const focus = { x: 300, y: 400 }
+  const tapped = zoomInAt(NO_VIEW, focus, STAGE)
+
+  assert.equal(tapped.scale, ZOOM_STEP)
+  const contentX = (focus.x - NO_VIEW.x) / NO_VIEW.scale
+  const contentY = (focus.y - NO_VIEW.y) / NO_VIEW.scale
+  closeTo(tapped.x + contentX * tapped.scale, focus.x)
+  closeTo(tapped.y + contentY * tapped.scale, focus.y)
+})
+
+test('repeated taps stop at the documented ceiling', () => {
+  let view = NO_VIEW
+  for (let i = 0; i < 12; i += 1) {
+    view = zoomInAt(view, { x: 10, y: 10 }, STAGE)
+  }
+  assert.equal(view.scale, MAX_SCALE)
+  assert.equal(zoomInAt(view, { x: 10, y: 10 }, STAGE).scale, MAX_SCALE)
+})
+
+test('a view saved for Fit is clamped to the frame it returns to', () => {
+  const saved = zoomAt(NO_VIEW, 2, { x: 300, y: 400 }, STAGE)
+  const restored = clampView(saved, { width: 200, height: 200 })
+  assert.equal(restored.scale, 2)
+  assert.equal(restored.x, -200)
+  assert.equal(restored.y, -200)
 })

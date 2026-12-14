@@ -57,12 +57,15 @@ import {
 import { DEFAULT_UNITS, formatLength, type UnitSystem } from '../units'
 import { pathFromCommands } from '../renderOutline'
 import {
+  MAX_SCALE,
   NO_VIEW,
+  ZOOM_STEP,
   clampView,
   isMoved,
   panBy,
   viewTransform,
   zoomAt,
+  zoomInAt,
   type Size,
   type View
 } from '../zoom'
@@ -87,8 +90,8 @@ const TRACK_SMOOTHING = 0.4
 
 const OVERLAY_COLOUR = '#ff2d55'
 
-/** One press of the zoom buttons. */
-const ZOOM_STEP = 1.5
+/** A press that moves less than this is a tap, not a pan (CSS pixels). */
+const TAP_SLOP_PX = 8
 
 type Status = 'starting' | 'no-marker' | 'tracking' | 'mismatch'
 
@@ -130,6 +133,8 @@ export function CastStage({
   const [patternTransform, setPatternTransform] = useState<PatternTransform>(NO_PATTERN_TRANSFORM)
   const [lineThickness, setLineThickness] = useState(DEFAULT_LINE_THICKNESS)
   const [view, setView] = useState<View>(NO_VIEW)
+  /** The zoom a Fit gave up, so a tap or the Back button can bring it straight back. */
+  const [savedView, setSavedView] = useState<View | null>(null)
   // The picture's own shape, so the fullscreen stage can fit it instead of guessing at 16:9.
   const [aspect, setAspect] = useState<number | null>(null)
   // The intrinsic frame, needed to turn stored corner fractions into pixels for a manual solve.
@@ -184,6 +189,7 @@ export function CastStage({
 
     cornersRef.current = null
     setView(NO_VIEW)
+    setSavedView(null)
 
     return () => {
       video.removeEventListener('loadedmetadata', onMetadata)
@@ -296,11 +302,55 @@ export function CastStage({
   // --- pan and zoom ------------------------------------------------------
   const pointers = useRef(new Map<number, { x: number; y: number }>())
   const pinch = useRef<{ distance: number; view: View; mid: Point } | null>(null)
+  const tapCandidate = useRef<{
+    id: number
+    x: number
+    y: number
+    moved: boolean
+    multi: boolean
+  } | null>(null)
 
   const sizeOf = useCallback((): Size => {
     const rect = containerRef.current?.getBoundingClientRect()
     return { width: rect?.width ?? 0, height: rect?.height ?? 0 }
   }, [])
+
+  const fitView = useCallback((): void => {
+    if (!isMoved(view)) return
+    setSavedView(view)
+    setView(NO_VIEW)
+  }, [view])
+
+  const restoreView = useCallback((): void => {
+    if (!savedView) return
+    // The frame can have changed shape (a rotation or fullscreen) while the view was away.
+    setView(clampView(savedView, sizeOf()))
+    setSavedView(null)
+  }, [savedView, sizeOf])
+
+  const tapAt = useCallback(
+    (point: Point): void => {
+      if (!zoomable) return
+      // After a Fit, the next tap is the way back to the zoom the person just gave up.
+      if (!isMoved(view) && savedView) {
+        restoreView()
+        return
+      }
+      setSavedView(null)
+      setView((current) => zoomInAt(current, point, sizeOf()))
+    },
+    [zoomable, view, savedView, restoreView, sizeOf]
+  )
+
+  const stepZoom = useCallback(
+    (factor: number): void => {
+      const rect = containerRef.current?.getBoundingClientRect()
+      const focus = { x: (rect?.width ?? 0) / 2, y: (rect?.height ?? 0) / 2 }
+      setSavedView(null)
+      setView((current) => zoomAt(current, current.scale * factor, focus, sizeOf()))
+    },
+    [sizeOf]
+  )
 
   const beginPinch = useCallback(() => {
     const [a, b] = [...pointers.current.values()]
@@ -319,6 +369,17 @@ export function CastStage({
     if (!zoomable) return
     pointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY })
     event.currentTarget.setPointerCapture?.(event.pointerId)
+    if (pointers.current.size === 1) {
+      tapCandidate.current = {
+        id: event.pointerId,
+        x: event.clientX,
+        y: event.clientY,
+        moved: false,
+        multi: false
+      }
+    } else if (tapCandidate.current) {
+      tapCandidate.current.multi = true
+    }
     if (pointers.current.size === 2) beginPinch()
   }
 
@@ -326,6 +387,13 @@ export function CastStage({
     if (!zoomable) return
     const previous = pointers.current.get(event.pointerId)
     if (!previous) return
+    const candidate = tapCandidate.current
+    if (
+      candidate?.id === event.pointerId &&
+      Math.hypot(event.clientX - candidate.x, event.clientY - candidate.y) > TAP_SLOP_PX
+    ) {
+      candidate.moved = true
+    }
     pointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY })
 
     if (pointers.current.size >= 2) {
@@ -335,28 +403,38 @@ export function CastStage({
       if (!start || !a || !b || !rect) return
       const distance = Math.hypot(a.x - b.x, a.y - b.y)
       const mid = { x: (a.x + b.x) / 2 - rect.left, y: (a.y + b.y) / 2 - rect.top }
+      setSavedView(null)
       setView(zoomAt(start.view, start.view.scale * (distance / start.distance), mid, sizeOf()))
       return
     }
 
     if (view.scale <= 1) return
+    setSavedView(null)
     setView((current) =>
       panBy(current, event.clientX - previous.x, event.clientY - previous.y, sizeOf())
     )
   }
 
   const endPointer = (event: ReactPointerEvent<HTMLDivElement>): void => {
+    if (tapCandidate.current?.id === event.pointerId) tapCandidate.current = null
     pointers.current.delete(event.pointerId)
     if (pointers.current.size < 2) pinch.current = null
   }
 
-  const stepZoom = (factor: number): void => {
+  const onPointerUp = (event: ReactPointerEvent<HTMLDivElement>): void => {
+    const candidate = tapCandidate.current
+    const wasTap = Boolean(
+      candidate &&
+        candidate.id === event.pointerId &&
+        !candidate.moved &&
+        !candidate.multi
+    )
     const rect = containerRef.current?.getBoundingClientRect()
-    const focus = { x: (rect?.width ?? 0) / 2, y: (rect?.height ?? 0) / 2 }
-    setView((current) => zoomAt(current, current.scale * factor, focus, sizeOf()))
+    endPointer(event)
+    if (wasTap && rect) {
+      tapAt({ x: event.clientX - rect.left, y: event.clientY - rect.top })
+    }
   }
-
-  const resetView = (): void => setView(NO_VIEW)
 
   // A fixed physical step for the arrow keys, taken at the calibration's own scale. It moves the
   // overlay by a known distance without touching a slider or the calibration itself.
@@ -397,6 +475,24 @@ export function CastStage({
       }
 
       switch (event.key.toLowerCase()) {
+        case 'f':
+          if (!zoomable) break
+          event.preventDefault()
+          if (isMoved(view)) fitView()
+          else restoreView()
+          break
+        case '+':
+        case '=':
+          if (!zoomable) break
+          event.preventDefault()
+          stepZoom(ZOOM_STEP)
+          break
+        case '-':
+        case '_':
+          if (!zoomable) break
+          event.preventDefault()
+          stepZoom(1 / ZOOM_STEP)
+          break
         case 'h':
           setPatternTransform((current) => mirrorPattern(current, 'horizontal'))
           break
@@ -432,7 +528,7 @@ export function CastStage({
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [nudgeByStep])
+  }, [nudgeByStep, zoomable, view, fitView, restoreView])
 
   const bounds = sizeOf()
   const settled = clampView(view, { width: bounds.width, height: bounds.height })
@@ -452,7 +548,7 @@ export function CastStage({
         ref={containerRef}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
-        onPointerUp={endPointer}
+        onPointerUp={onPointerUp}
         onPointerCancel={endPointer}
         onPointerLeave={endPointer}
       >
@@ -475,17 +571,48 @@ export function CastStage({
       </div>
 
       {zoomable && (
-        <div className="zoom-controls no-print">
-          <button type="button" onClick={() => stepZoom(1 / ZOOM_STEP)} aria-label="Zoom out">
+        <div className="zoom-controls no-print" role="group" aria-label="View zoom">
+          <button
+            type="button"
+            aria-label="Zoom out"
+            aria-keyshortcuts="-"
+            onClick={() => stepZoom(1 / ZOOM_STEP)}
+          >
             −
           </button>
           <output aria-live="off">{settled.scale.toFixed(1)}×</output>
-          <button type="button" onClick={() => stepZoom(ZOOM_STEP)} aria-label="Zoom in">
+          <button
+            type="button"
+            aria-label="Zoom in"
+            aria-keyshortcuts="+"
+            title={
+              settled.scale >= MAX_SCALE
+                ? `Maximum ${MAX_SCALE}× zoom — further detail is empty magnification`
+                : undefined
+            }
+            onClick={() => stepZoom(ZOOM_STEP)}
+          >
             +
           </button>
           {isMoved(settled) && (
-            <button type="button" className="link" onClick={resetView}>
-              Reset view
+            <button
+              type="button"
+              className="link"
+              aria-label="Fit the whole view"
+              aria-keyshortcuts="F"
+              onClick={fitView}
+            >
+              Fit view <kbd>F</kbd>
+            </button>
+          )}
+          {savedView && (
+            <button
+              type="button"
+              className="link"
+              aria-label="Back to the previous zoom"
+              onClick={restoreView}
+            >
+              Back to zoom
             </button>
           )}
         </div>
