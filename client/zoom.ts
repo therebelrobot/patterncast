@@ -28,7 +28,14 @@ export interface Point {
 
 export const NO_VIEW: View = { scale: 1, x: 0, y: 0 }
 
-/** 4× on a 720p frame is past the useful detail; more would be an empty magnification. */
+/**
+ * One step of the zoom buttons, and of a tap on the picture (#61).
+ *
+ * 4× on a 720p frame is past the useful detail; more would be empty magnification. This is the
+ * documented ceiling: `clampView` and `zoomAt` enforce it for buttons, taps, pinch and keyboard
+ * alike, so no gesture can take the cast past it.
+ */
+export const ZOOM_STEP = 1.5
 export const MIN_SCALE = 1
 export const MAX_SCALE = 4
 
@@ -56,6 +63,11 @@ export function zoomAt(view: View, scale: number, focus: Point, size: Size): Vie
     },
     size
   )
+}
+
+/** One step toward the tapped or focused point, bounded by the same ceiling as every other zoom. */
+export function zoomInAt(view: View, focus: Point, size: Size): View {
+  return zoomAt(view, view.scale * ZOOM_STEP, focus, size)
 }
 
 /** Drags the picture by a distance in container pixels. */

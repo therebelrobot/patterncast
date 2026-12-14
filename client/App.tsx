@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { IngestScreen } from './screens/IngestScreen'
+import { InstallButton } from './components/InstallButton'
 import { CalibrationScreen } from './screens/CalibrationScreen'
 import { CameraScreen } from './screens/CameraScreen'
 import { PairScreen } from './screens/PairScreen'
@@ -110,6 +111,7 @@ export function App() {
       )}
 
       <footer className="footer no-print">
+        <InstallButton />
         <nav className="social" aria-label="patterncast elsewhere">
           {SOCIAL_LINKS.map((link) => (
             <a key={link.href} href={link.href} target="_blank" rel="noopener noreferrer">

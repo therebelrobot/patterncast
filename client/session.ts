@@ -119,6 +119,14 @@ let reconnectTimer: number | undefined
 /** The rig's offer, kept if it lands before the person has confirmed a typed code. */
 let pendingOffer: string | null = null
 
+/**
+ * ICE from the rig can arrive before the peer connection exists — all of it while a person compares
+ * the fingerprint on the typed-code path, or briefly while `answerOffer` gathers its identity and
+ * TURN servers. Keep those candidates until the link is created; `rtc.ts` buffers them again until
+ * the remote description lands. Session-scoped, so none survives into a new pairing.
+ */
+let earlyCandidates: RTCIceCandidateInit[] = []
+
 /** What the SDP must be signed with: the ticket's fingerprint, or the one the person confirmed. */
 let expected: string | null = null
 
@@ -144,6 +152,21 @@ function fail(message: string, signalling: 'unavailable' | null = null): void {
 /** Still waiting for a handshake, so an outage is still the current story. */
 function awaitingRoom(): boolean {
   return state.status === 'waiting' || state.status === 'opening' || state.status === 'connecting'
+}
+
+/**
+ * The other device is gone. Once live, the cast simply ends; before that the pairing can no longer
+ * finish, so fail it instead of leaving the person on a Compare or Waiting screen for a peer that
+ * has already left. Terminal and not-yet-in-a-room statuses are left alone.
+ */
+function peerLeft(liveMessage: string, pendingMessage: string): void {
+  if (state.status === 'live') {
+    set({ status: 'ended', error: liveMessage })
+    return
+  }
+  if (state.status === 'waiting' || state.status === 'confirm' || state.status === 'connecting') {
+    fail(`${pendingMessage} Pair again, or use this device alone.`)
+  }
 }
 
 /**
@@ -188,6 +211,7 @@ function teardown(): void {
   camera?.stop()
   camera = null
   pendingOffer = null
+  earlyCandidates = []
   expected = null
   identity = null
 }
@@ -237,8 +261,8 @@ export async function startRig(): Promise<void> {
       role: 'rig',
       fingerprint: id.fingerprint,
       onPeer: (event) => {
-        if (event === 'left' && state.status === 'live') {
-          set({ status: 'ended', error: 'The handheld left.' })
+        if (event === 'left') {
+          peerLeft('The handheld left.', 'The handheld left before the cast was ready.')
         }
       },
       onHello: (hello) => {
@@ -249,7 +273,7 @@ export async function startRig(): Promise<void> {
       onSignal: (payload) => void handleSignal(payload),
       onUnreachable: () => void handleUnreachable(),
       onClosed: (reason) => {
-        if (state.status === 'waiting') fail(reason)
+        if (state.status === 'waiting' || state.status === 'connecting') fail(reason)
       }
     })
 
@@ -274,6 +298,7 @@ async function offerToPeer(): Promise<void> {
       onConnectionState: handleConnectionState,
       onTransport: (transport) => set({ transport })
     })
+    releaseCandidates()
     set({ status: 'connecting' })
     startDeadline()
     await link.offer(camera.stream)
@@ -321,15 +346,20 @@ async function join(input: { code: string; fingerprint: string | null }): Promis
       role: 'handheld',
       fingerprint: id.fingerprint,
       onPeer: (event) => {
-        if (event === 'left' && state.status === 'live') {
-          set({ status: 'ended', error: 'The rig left. Pair again to reconnect.' })
+        if (event === 'left') {
+          peerLeft(
+            'The rig left. Pair again to reconnect.',
+            'The rig left before the cast was ready.'
+          )
         }
       },
       onHello: (hello) => handleHello(hello.fingerprint, hello.role),
       onSignal: (payload) => void handleSignal(payload),
       onUnreachable: () => void handleUnreachable(),
       onClosed: (reason) => {
-        if (state.status === 'waiting' || state.status === 'connecting') fail(reason)
+        if (state.status === 'waiting' || state.status === 'confirm' || state.status === 'connecting') {
+          fail(reason)
+        }
       }
     })
   } catch (cause) {
@@ -373,6 +403,23 @@ export function rejectPeer(): void {
   set({ status: 'failed', error: 'Stopped. If that was not the rig, do not use that code again.' })
 }
 
+/**
+ * A candidate the room delivered before there was a link to apply it to. Keeping it here, rather
+ * than dropping it at the optional call site, is what lets a typed-code pairing connect after the
+ * person confirms a fingerprint several seconds after the rig sent its ICE.
+ */
+function holdCandidate(payload: unknown): void {
+  const envelope = readEnvelope(payload)
+  if (!envelope || envelope.kind !== 'candidate' || !envelope.candidate) return
+  if (link) void link.candidate(envelope.candidate)
+  else earlyCandidates.push(envelope.candidate)
+}
+
+/** Hand the held candidates to the link the moment it exists; `rtc.ts` queues them until ready. */
+function releaseCandidates(): void {
+  for (const candidate of earlyCandidates.splice(0)) void link?.candidate(candidate)
+}
+
 async function handleSignal(payload: unknown): Promise<void> {
   const envelope = readEnvelope(payload)
   if (!envelope) return
@@ -388,7 +435,7 @@ async function handleSignal(payload: unknown): Promise<void> {
         await answerOffer(envelope.sdp)
         return
       case 'candidate':
-        await link?.candidate(envelope.candidate)
+        holdCandidate(payload)
         return
       case 'answer':
         return
@@ -401,7 +448,7 @@ async function handleSignal(payload: unknown): Promise<void> {
         await link?.acceptAnswer(envelope.sdp)
         return
       case 'candidate':
-        await link?.candidate(envelope.candidate)
+        holdCandidate(payload)
         return
       case 'offer':
         return
@@ -431,6 +478,7 @@ async function answerOffer(sdp: string): Promise<void> {
       onConnectionState: handleConnectionState,
       onTransport: (transport) => set({ transport })
     })
+    releaseCandidates()
     set({ status: 'connecting' })
     startDeadline()
     await link.answer(sdp)

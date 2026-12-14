@@ -1170,6 +1170,43 @@ header p {
   color: inherit;
 }
 
+/* Install affordance: a real button where beforeinstallprompt fires, a plain hint elsewhere. */
+.install-button {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  margin-top: 0.75rem;
+  padding: 0 1rem;
+  border: 1px solid var(--ink);
+  border-radius: 0.4rem;
+  background: var(--ink);
+  color: var(--paper);
+  font: inherit;
+  cursor: pointer;
+}
+
+.install-fallback {
+  margin-top: 0.75rem;
+}
+
+.install-fallback summary {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  cursor: pointer;
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+
+.install-fallback p {
+  margin: 0.25rem 0 0;
+}
+
+.install-note {
+  color: var(--ink);
+}
+
 /* The link row. Each target is 44 px tall so a thumb can hit it at the cloth; the negative inline
    margin keeps the first and last label flush with the text above while the padding still does the
    touch work. */
