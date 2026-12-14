@@ -146,6 +146,25 @@ test('smooth curves and arcs produce geometry that ends where requested', () => 
   assert.ok(Math.abs(point(commands.at(-1)).y) < 1e-9)
 })
 
+test('arc flags written without separators are read one character at a time', () => {
+  const cases: ReadonlyArray<readonly [string, string, string]> = [
+    ['00', 'M0 0 A30 50 0 0 0 100 100', 'M0 0 A30 50 0 00100 100'],
+    ['01', 'M0 0 A30 50 0 0 1 100 100', 'M0 0 A30 50 0 01100 100'],
+    ['10', 'M0 0 A30 50 0 1 0 100 100', 'M0 0 A30 50 0 10 100 100'],
+    ['11', 'M0 0 A30 50 0 1 1 100 100', 'M0 0 A30 50 0 11100 100']
+  ]
+
+  for (const [flags, spaced, compact] of cases) {
+    const expected = outlineSvg(`${mm100}<path d="${spaced}" /></svg>`).paths[0]?.commands
+    const actual = outlineSvg(`${mm100}<path d="${compact}" /></svg>`).paths[0]?.commands
+    assert.deepEqual(actual, expected, `flags ${flags} differ from the spaced spelling`)
+    assert.ok((actual?.length ?? 0) > 2, `flags ${flags} drew an arc`)
+    const end = point(actual?.at(-1))
+    assert.ok(Math.abs(end.x - 1600) < 1e-6, `flags ${flags} ended at the right x`)
+    assert.ok(Math.abs(end.y - 1600) < 1e-6, `flags ${flags} ended at the right y`)
+  }
+})
+
 test('entities, comments and definitions are handled', () => {
   const svg = `${mm100}
     <!-- a comment -->

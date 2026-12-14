@@ -360,6 +360,15 @@ function parsePathData(data: string): PathCommand[] {
   let current = ''
 
   const next = (): number => Number(tokens[i++] ?? 0)
+  const nextFlag = (): boolean => {
+    const token = tokens[i] ?? '0'
+    if (token.length > 1 && (token[0] === '0' || token[0] === '1')) {
+      tokens[i] = token.slice(1)
+      return token[0] === '1'
+    }
+    i += 1
+    return Number(token) !== 0
+  }
   const bad = (): never => {
     throw new SvgError('The SVG path has an unknown command.', 'malformed')
   }
@@ -482,8 +491,8 @@ function parsePathData(data: string): PathCommand[] {
         const rx = next()
         const ry = next()
         const angle = next()
-        const large = next() !== 0
-        const sweep = next() !== 0
+        const large = nextFlag()
+        const sweep = nextFlag()
         const x = next() + ox
         const y = next() + oy
         for (const point of arcPoints(cx, cy, rx, ry, angle, large, sweep, x, y)) {
