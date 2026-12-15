@@ -113,28 +113,37 @@ export function shortFingerprint(input: string): string | null {
   return `${short.slice(0, 4)}-${short.slice(4, 8)}`
 }
 
-/** Every SHA-256 fingerprint the SDP asserts, normalised. Empty if it asserts none. */
+function fingerprintLines(sdp: string): string[] {
+  return sdp
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => /^a=fingerprint:/i.test(line))
+}
+
+function fingerprintKey(line: string): string | null {
+  const match = /^a=fingerprint:\s*\S+\s+(\S+)\s*$/i.exec(line)
+  return match?.[1] ? normaliseFingerprint(match[1]) : null
+}
+
+/** Every fingerprint the SDP asserts, normalised, whatever algorithm names it. */
 export function fingerprintsInSdp(sdp: string): string[] {
-  const found: string[] = []
-  for (const line of sdp.split(/\r?\n/)) {
-    const match = /^a=fingerprint:\s*sha-256[ \t]+(\S+)\s*$/i.exec(line.trim())
-    const value = match?.[1] ? normaliseFingerprint(match[1]) : null
-    if (value) found.push(value)
-  }
-  return found
+  return fingerprintLines(sdp)
+    .map(fingerprintKey)
+    .filter((value): value is string => value !== null)
 }
 
 /**
  * Whether the SDP is signed with the ticket's key.
  *
  * Every `a=fingerprint` line must match, and there must be at least one: an SDP with none is not
- * evidence of anything, and a peer that smuggles a second key into a later m-line is refused.
+ * evidence of anything, and a peer that smuggles a second key into a later m-line is refused. A line
+ * whose key is unusable is an assertion too, so it fails rather than disappearing from the list.
  */
 export function sdpMatchesFingerprint(sdp: string, expected: string): boolean {
   const wanted = normaliseFingerprint(expected)
   if (!wanted) return false
-  const found = fingerprintsInSdp(sdp)
-  return found.length > 0 && found.every((value) => value === wanted)
+  const lines = fingerprintLines(sdp)
+  return lines.length > 0 && lines.every((line) => fingerprintKey(line) === wanted)
 }
 
 /** The link the QR carries. The ticket rides in the fragment, which no server ever receives. */
