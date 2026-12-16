@@ -104,6 +104,10 @@ export function isTransformed(transform: PatternTransform): boolean {
   return transform.quarterTurns !== 0 || transform.flipH || transform.flipV || isResized(transform)
 }
 
+export function isMirrored(transform: PatternTransform): boolean {
+  return transform.flipH !== transform.flipV
+}
+
 /**
  * The page-pixel transform for a pattern pose, as a homography. Compose it on the right of the
  * overlay homography so the pose is applied before the solve's map to the camera image.

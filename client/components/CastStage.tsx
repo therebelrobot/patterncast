@@ -18,9 +18,16 @@ import {
 } from '../homography'
 import { accuracyLine, accuracyOfDetectedCorners, type Accuracy } from '../accuracy'
 import {
+  GUIDE_IDS,
+  GUIDE_LABELS,
+  buildGuides,
+  type GuideId
+} from '../guides'
+import {
   fiducialSquare,
   overlayHomographyForReference,
   pixelsPerMillimetre,
+  warpCommands,
   warpPaths
 } from '../overlay'
 import {
@@ -29,6 +36,7 @@ import {
   NO_PATTERN_TRANSFORM,
   PHYSICAL_NUDGE_MM,
   RESIZE_STEP_PERCENT,
+  isMirrored,
   isResized,
   isTransformed,
   mirrorPattern,
@@ -47,7 +55,7 @@ import {
   type Calibration
 } from '../calibration'
 import type { Pattern } from '../pattern'
-import { FIDUCIAL_ID, FIDUCIAL_SIZE_MM } from '../sheet'
+import { DEFAULT_PAPER, FIDUCIAL_ID, FIDUCIAL_SIZE_MM, PAPER_IDS, PAPER_SIZES, type PaperId } from '../sheet'
 import {
   DEFAULT_LINE_THICKNESS,
   MAX_LINE_THICKNESS,
@@ -132,6 +140,13 @@ export function CastStage({
   /** A deliberate pose change, kept separate from the calibration nudge and from the view. */
   const [patternTransform, setPatternTransform] = useState<PatternTransform>(NO_PATTERN_TRANSFORM)
   const [lineThickness, setLineThickness] = useState(DEFAULT_LINE_THICKNESS)
+  const [activeGuides, setActiveGuides] = useState<Readonly<Record<GuideId, boolean>>>({
+    grid: false,
+    border: false,
+    paper: false,
+    wrongSide: false
+  })
+  const [guidePaper, setGuidePaper] = useState<PaperId>(DEFAULT_PAPER)
   const [view, setView] = useState<View>(NO_VIEW)
   /** The zoom a Fit gave up, so a tap or the Back button can bring it straight back. */
   const [savedView, setSavedView] = useState<View | null>(null)
@@ -262,13 +277,14 @@ export function CastStage({
         : cornersRef.current
       if (!corners) return
 
+      const mmPerPx = pattern.outline.widthMm / pattern.outline.widthPx
       const solve: Homography | null = overlayHomographyForReference({
         detected: corners,
         reference:
           calibration.method === 'manual'
             ? rectangleCorners(calibration.widthMm, calibration.heightMm)
             : fiducialSquare(FIDUCIAL_SIZE_MM),
-        mmPerPx: pattern.outline.widthMm / pattern.outline.widthPx,
+        mmPerPx,
         nudge: nudgeRef.current
       })
       if (!solve) return
@@ -286,18 +302,45 @@ export function CastStage({
           )
         : solve
 
+      const guides = buildGuides({
+        grid: activeGuides.grid,
+        border: activeGuides.border,
+        paper: activeGuides.paper,
+        wrongSide: activeGuides.wrongSide,
+        unit,
+        paperId: guidePaper,
+        widthPx: pattern.outline.widthPx,
+        heightPx: pattern.outline.heightPx,
+        mmPerPx,
+        paths: pattern.outline.paths,
+        mirrored: isMirrored(pose)
+      })
+
       context.strokeStyle = OVERLAY_COLOUR
       context.lineWidth = overlayStrokeWidth(canvas.width, lineThickness)
       context.lineJoin = 'round'
       context.lineCap = 'round'
+
+      for (const commands of [guides.grid, guides.border, guides.paper]) {
+        if (commands.length === 0) continue
+        context.stroke(pathFromCommands(warpCommands(commands, transform)))
+      }
+
       for (const warped of warpPaths(pattern.outline.paths, transform)) {
         context.stroke(pathFromCommands(warped.commands))
+      }
+
+      if (guides.wrongSide.length > 0) {
+        context.globalAlpha = 0.5
+        context.lineWidth = overlayStrokeWidth(canvas.width, lineThickness) * 0.75
+        context.stroke(pathFromCommands(warpCommands(guides.wrongSide, transform)))
+        context.globalAlpha = 1
       }
     }
 
     frame = requestAnimationFrame(draw)
     return () => cancelAnimationFrame(frame)
-  }, [pattern, calibration, frameSize, cameraMismatch, lineThickness])
+  }, [pattern, calibration, frameSize, cameraMismatch, lineThickness, activeGuides, guidePaper, unit])
 
   // --- pan and zoom ------------------------------------------------------
   const pointers = useRef(new Map<number, { x: number; y: number }>())
@@ -712,6 +755,34 @@ export function CastStage({
           >
             Back to 100%
           </button>
+        )}
+      </div>
+
+      <div className="guide-controls no-print" role="group" aria-label="Alignment guides">
+        <span className="guide-title">Alignment guides</span>
+        {GUIDE_IDS.map((id) => (
+          <label key={id} className="guide-toggle">
+            <input
+              type="checkbox"
+              checked={activeGuides[id]}
+              onChange={(event) =>
+                setActiveGuides((current) => ({ ...current, [id]: event.target.checked }))
+              }
+            />
+            {GUIDE_LABELS[id]}
+          </label>
+        ))}
+        {activeGuides.paper && (
+          <label className="guide-paper">
+            Paper
+            <select value={guidePaper} onChange={(event) => setGuidePaper(event.target.value as PaperId)}>
+              {PAPER_IDS.map((id) => (
+                <option key={id} value={id}>
+                  {PAPER_SIZES[id].name}
+                </option>
+              ))}
+            </select>
+          </label>
         )}
       </div>
 
