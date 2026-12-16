@@ -135,6 +135,20 @@ test('an SDP with no fingerprint, or a different one, does not verify', () => {
   assert.ok(!sdpMatchesFingerprint(mixed, FINGERPRINT))
 })
 
+test('a fingerprint line under any algorithm, or one that cannot be parsed, is still checked', () => {
+  const other = FINGERPRINT.replace(/^AB/, 'AC')
+  const withLine = (line: string): string => `v=0\r\na=fingerprint:sha-256 ${FINGERPRINT}\r\n${line}\r\n`
+
+  const smuggled = `a=fingerprint:sha-1 ${other}`
+  assert.deepEqual(fingerprintsInSdp(withLine(smuggled)), [FINGERPRINT, other])
+  assert.ok(!sdpMatchesFingerprint(withLine(smuggled), FINGERPRINT))
+
+  assert.ok(!sdpMatchesFingerprint(withLine('a=fingerprint:sha-256 GARBAGE'), FINGERPRINT))
+  assert.ok(!sdpMatchesFingerprint(withLine(`a=fingerprint:sha-256 ${FINGERPRINT} trailing`), FINGERPRINT))
+
+  assert.ok(sdpMatchesFingerprint(withLine(`a=fingerprint:sha-1 ${FINGERPRINT}`), FINGERPRINT))
+})
+
 test('a pairing link round-trips the ticket, and only in the fragment', () => {
   const ticket: PairingTicket = { code: '4F7K2M9XBQ5R', fingerprint: FINGERPRINT }
   const link = buildPairLink('https://patterncast.example/app/', ticket)
