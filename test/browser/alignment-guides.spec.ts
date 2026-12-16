@@ -69,29 +69,26 @@ test('the guides toggle on the cast canvas, and wrong side follows the mirror', 
   }
   await expect(guides(page).getByRole('combobox', { name: 'Paper' })).toHaveCount(0)
 
+  await expect.poll(() => overlayInk(page)).toBeGreaterThan(0)
   const before = await overlayInk(page)
-  expect(before).toBeGreaterThan(0)
   await shoot(page, 'guides-before')
 
   await grid.check()
   await border.check()
   await paper.check()
   await expect(guides(page).getByRole('combobox', { name: 'Paper' })).toBeVisible()
-  await page.waitForTimeout(250)
+  await expect.poll(() => overlayInk(page)).toBeGreaterThan(before)
   const withGeometry = await overlayInk(page)
-  expect(withGeometry).toBeGreaterThan(before)
   await shoot(page, 'guides-geometry')
 
   // Mirroring the piece is what arms the wrong-side mark.
   await page.getByRole('group', { name: 'Pattern transform' }).getByRole('button', { name: 'Mirror horizontally' }).click()
   await wrongSide.check()
   await guides(page).getByRole('combobox', { name: 'Paper' }).selectOption('a4')
-  await page.waitForTimeout(250)
+  await expect.poll(() => overlayInk(page)).toBeGreaterThan(withGeometry)
   const withWrongSide = await overlayInk(page)
-  expect(withWrongSide).toBeGreaterThan(withGeometry)
   await shoot(page, 'guides-after')
 
   for (const toggle of [grid, border, paper, wrongSide]) await toggle.uncheck()
-  await page.waitForTimeout(250)
-  expect(await overlayInk(page)).toBeLessThan(withWrongSide)
+  await expect.poll(() => overlayInk(page)).toBeLessThan(withWrongSide)
 })
