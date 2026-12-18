@@ -60,6 +60,43 @@ test('a 2 × 2 grid takes the overlap off each seam', () => {
   assert.equal(assembled.widthMm - 2 * 100 + 10, 0)
 })
 
+test('an overlap as wide as a seam edge is refused, not placed backwards', () => {
+  const pages = [page(100, 100, [line(10, 10, 90, 90)]), page(100, 100, [line(10, 10, 90, 90)])]
+
+  assert.throws(
+    () => assemblePages(pages, layout({ columns: 2, rows: 1, overlapMm: 100 })),
+    (error: unknown) =>
+      error instanceof Error && /too wide for a 100 mm page edge/.test(error.message)
+  )
+  // A unit mix-up: "10" typed as inches is 254 mm on a 100 mm page.
+  assert.throws(
+    () => assemblePages(pages, layout({ columns: 2, rows: 1, overlapMm: 254 })),
+    (error: unknown) => error instanceof Error && /too wide/.test(error.message)
+  )
+  // The same overlap down a column is measured against the height.
+  assert.throws(
+    () => assemblePages(pages, layout({ columns: 1, rows: 2, overlapMm: 100 })),
+    (error: unknown) => error instanceof Error && /too wide/.test(error.message)
+  )
+})
+
+test('a large overlap is harmless where there is no seam to take it from', () => {
+  const drawn = [line(10, 10, 90, 90)]
+  const single = assemblePages([page(100, 100, drawn)], { ...SINGLE_PAGE, overlapMm: 1000 })
+  assert.deepEqual(single.paths[0]?.commands, [
+    { op: 'M', x: 10, y: 10 },
+    { op: 'L', x: 90, y: 90 }
+  ])
+
+  // A grid with room for two but only one page placed has no seam either.
+  const oneOfTwo = assemblePages([page(100, 100, drawn)], layout({ columns: 2, rows: 1, overlapMm: 1000 }))
+  assert.equal(oneOfTwo.widthMm, 100)
+  assert.deepEqual(oneOfTwo.paths[0]?.commands, [
+    { op: 'M', x: 10, y: 10 },
+    { op: 'L', x: 90, y: 90 }
+  ])
+})
+
 test('row order fills across, column order fills down', () => {
   const pages = [
     page(100, 100, [line(50, 50, 50, 50)]),
