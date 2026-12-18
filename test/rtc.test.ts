@@ -97,6 +97,32 @@ test('a malformed ICE server is skipped, not passed to the browser', () => {
   assert.equal(STUN_ONLY.length, 1)
 })
 
+test('blank ICE urls are refused, but valid entries in the same list survive', () => {
+  assert.deepEqual(iceServersFrom({ iceServers: [{ urls: '' }, { urls: '   ' }] }), [])
+  assert.deepEqual(iceServersFrom({ iceServers: [{ urls: ['turn:x:3478', '', '  '] }] }), [
+    { urls: ['turn:x:3478'] }
+  ])
+  assert.deepEqual(
+    iceServersFrom({
+      iceServers: [{ urls: ['', 'turn:x:3478'], username: 'u', credential: 'c' }]
+    }),
+    [{ urls: ['turn:x:3478'], username: 'u', credential: 'c' }]
+  )
+  // A usable string is handed on unchanged.
+  assert.deepEqual(iceServersFrom({ iceServers: [{ urls: 'stun:s:3478' }] }), [
+    { urls: 'stun:s:3478' }
+  ])
+})
+
+test('a turn reply with no usable server still leaves STUN for the fallback', async () => {
+  for (const body of [{ iceServers: [] }, { iceServers: [{ urls: '' }] }]) {
+    const fetchImpl = (async () => Response.json(body)) as typeof fetch
+    assert.deepEqual(await fetchIceServers('https://signal.example', 'ABC', fetchImpl), [
+      ...STUN_ONLY
+    ])
+  }
+})
+
 test('a direct path is reported as direct', () => {
   const stats = report([
     ['pair', { type: 'candidate-pair', state: 'succeeded', nominated: true, localCandidateId: 'l', remoteCandidateId: 'r' }],
