@@ -89,8 +89,10 @@ export function assemblePages(pages: readonly PageOutline[], layout: Layout): Pa
   }
   const smallestEdge = seamEdges.length > 0 ? Math.min(...seamEdges) : Infinity
   if (overlap >= smallestEdge) {
+    const shown = (value: number): number => Number(value.toFixed(2))
     throw new Error(
-      `An overlap of ${overlap} mm is too wide for a ${smallestEdge} mm page edge; use a smaller seam.`
+      `An overlap of ${shown(overlap)} mm is too wide for a ${shown(smallestEdge)} mm page edge; ` +
+        'use a smaller seam.'
     )
   }
 
