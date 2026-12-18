@@ -15,6 +15,10 @@ const UNITLESS_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="96" height=
   <path d="M0 0 H96 V48 H0 Z" />
 </svg>`
 
+const MISMATCHED_VIEWBOX_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="100mm" height="50mm" viewBox="0 0 100 100">
+  <path d="M0 0 H100" />
+</svg>`
+
 const RASTER_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="100mm" height="50mm">
   <image href="data:image/png;base64,AAAA" width="100" height="50" />
 </svg>`
@@ -43,6 +47,12 @@ test('an SVG with physical units opens at its true size', async ({ page }) => {
   await expect(page.getByLabel('DPI')).toHaveCount(0)
 })
 
+test('a mismatched viewBox keeps the physical page size', async ({ page }) => {
+  await pick(page, 'mismatch.svg', MISMATCHED_VIEWBOX_SVG)
+
+  await expect(summary(page)).toContainText('3.94 in × 1.97 in')
+  await expect(summary(page)).toContainText('1 line')
+})
 test('a unitless SVG can be sized by choosing a DPI', async ({ page }) => {
   await pick(page, 'unitless.svg', UNITLESS_SVG)
 

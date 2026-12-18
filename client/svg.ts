@@ -15,6 +15,7 @@
  * cast, like the PDF path.
  */
 
+import { clipToPage } from './assemble'
 import { IDENTITY, applyMatrix, multiply, type ExtractedPath, type Matrix, type PathCommand } from './outline'
 import type { PageOutline } from './pdf'
 
@@ -246,6 +247,31 @@ function viewBox(raw: string | undefined): ViewBox | null {
   if (parts.length !== 4 || parts.some((v) => !Number.isFinite(v))) return null
   const [minX = 0, minY = 0, w = 0, h = 0] = parts
   return w > 0 && h > 0 ? { minX, minY, w, h } : null
+}
+
+interface PreserveAspectRatio {
+  readonly none: boolean
+  readonly slice: boolean
+  readonly alignX: 0 | 0.5 | 1
+  readonly alignY: 0 | 0.5 | 1
+}
+
+/** Root `preserveAspectRatio`: default xMidYMid meet, with `none` and slice/align tokens. */
+function preserveAspectRatio(raw: string | undefined): PreserveAspectRatio {
+  const parts = (raw ?? '').trim().split(/\s+/).filter(Boolean)
+  const align = parts[0] ?? 'xMidYMid'
+  if (align.toLowerCase() === 'none') {
+    return { none: true, slice: false, alignX: 0.5, alignY: 0.5 }
+  }
+  const match = /^x(Min|Mid|Max)Y(Min|Mid|Max)$/i.exec(align)
+  const x = match?.[1]?.toLowerCase()
+  const y = match?.[2]?.toLowerCase()
+  return {
+    none: false,
+    slice: (parts[1] ?? '').toLowerCase() === 'slice',
+    alignX: x === 'min' ? 0 : x === 'max' ? 1 : 0.5,
+    alignY: y === 'min' ? 0 : y === 'max' ? 1 : 0.5
+  }
 }
 
 function parseTransform(raw: string): Matrix {
@@ -658,38 +684,80 @@ export function outlineSvg(text: string, options: SvgOpenOptions = {}): SvgOutli
   const height = svgLength(root.attrs['height'])
   const box = viewBox(root.attrs['viewBox'])
   const unitless = !width || !height || !width.physical || !height.physical
+  const preserve = preserveAspectRatio(root.attrs['preserveAspectRatio'])
 
-  let mmPerUser = 25.4 / dpi
-  if (box && width && height) {
-    const widthMm = lengthToMm(width, dpi)
-    const heightMm = lengthToMm(height, dpi)
-    if (widthMm !== null && heightMm !== null && widthMm > 0 && heightMm > 0) {
-      mmPerUser = Math.min(widthMm / box.w, heightMm / box.h)
+  const widthAttrMm = width ? lengthToMm(width, dpi) : null
+  const heightAttrMm = height ? lengthToMm(height, dpi) : null
+  let widthMm: number
+  let heightMm: number
+  let widthPx: number
+  let heightPx: number
+  let base: Matrix
+  let clip: { left: number; top: number; right: number; bottom: number } | null = null
+
+  if (
+    box &&
+    widthAttrMm !== null &&
+    heightAttrMm !== null &&
+    widthAttrMm > 0 &&
+    heightAttrMm > 0
+  ) {
+    // The viewport is the declared physical page, whatever the viewBox aspect ratio is.
+    widthMm = widthAttrMm
+    heightMm = heightAttrMm
+    const pxPerMm = maxDimension / Math.max(widthMm, heightMm)
+    widthPx = widthMm * pxPerMm
+    heightPx = heightMm * pxPerMm
+
+    if (preserve.none) {
+      // Non-uniform scale: the viewBox fills the page exactly.
+      const sx = (widthMm / box.w) * pxPerMm
+      const sy = (heightMm / box.h) * pxPerMm
+      base = [sx, 0, 0, sy, -box.minX * sx, -box.minY * sy]
+    } else {
+      const sx = widthMm / box.w
+      const sy = heightMm / box.h
+      const scale = preserve.slice ? Math.max(sx, sy) : Math.min(sx, sy)
+      const offsetX = (widthMm - box.w * scale) * preserve.alignX
+      const offsetY = (heightMm - box.h * scale) * preserve.alignY
+      const pxPerUnit = scale * pxPerMm
+      base = [
+        pxPerUnit, 0, 0, pxPerUnit,
+        (offsetX - box.minX * scale) * pxPerMm,
+        (offsetY - box.minY * scale) * pxPerMm
+      ]
+      if (preserve.slice) {
+        clip = { left: 0, top: 0, right: widthPx, bottom: heightPx }
+      }
     }
-  }
+  } else {
+    const view = box ?? {
+      minX: 0,
+      minY: 0,
+      w: width ? lengthToPx(width) ?? width.value : 100,
+      h: height ? lengthToPx(height) ?? height.value : 100
+    }
+    if (!(view.w > 0 && view.h > 0)) {
+      throw new SvgError('This SVG has no usable page size.', 'no-size')
+    }
 
-  const view = box ?? {
-    minX: 0,
-    minY: 0,
-    w: width ? lengthToPx(width) ?? width.value : 100,
-    h: height ? lengthToPx(height) ?? height.value : 100
+    const mmPerUser = 25.4 / dpi
+    widthMm = view.w * mmPerUser
+    heightMm = view.h * mmPerUser
+    const renderScale = maxDimension / Math.max(view.w, view.h)
+    widthPx = view.w * renderScale
+    heightPx = view.h * renderScale
+    base = [
+      renderScale, 0, 0, renderScale,
+      -view.minX * renderScale, -view.minY * renderScale
+    ]
   }
-  if (!(view.w > 0 && view.h > 0)) {
-    throw new SvgError('This SVG has no usable page size.', 'no-size')
-  }
-
-  const renderScale = maxDimension / Math.max(view.w, view.h)
-  const widthPx = view.w * renderScale
-  const heightPx = view.h * renderScale
-  const base: Matrix = [
-    renderScale, 0, 0, renderScale,
-    -view.minX * renderScale, -view.minY * renderScale
-  ]
 
   const state: CollectState = { paths: [], imageCount: 0 }
   collect(root, base, state)
+  const paths = clip ? clipToPage(state.paths, clip) : state.paths
 
-  if (state.paths.length === 0) {
+  if (paths.length === 0) {
     if (state.imageCount > 0) {
       throw new SvgError(
         'This SVG only contains an embedded picture. Patterncast needs vector outlines to cast at 1:1.',
@@ -702,9 +770,9 @@ export function outlineSvg(text: string, options: SvgOpenOptions = {}): SvgOutli
   return {
     widthPx,
     heightPx,
-    widthMm: view.w * mmPerUser,
-    heightMm: view.h * mmPerUser,
-    paths: state.paths,
+    widthMm,
+    heightMm,
+    paths,
     unitless,
     usedDpi: dpi
   }
