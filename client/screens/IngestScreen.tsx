@@ -7,7 +7,7 @@ import {
   type PageAlign,
   type PageOrder
 } from '../assemble'
-import { countPages, outlinePages } from '../pdf'
+import { countPages, outlinePages, type PdfLayer } from '../pdf'
 import { outlineSvg, type SvgOutline } from '../svg'
 import { renderOutline } from '../renderOutline'
 import type { Pattern } from '../pattern'
@@ -45,6 +45,12 @@ function isSvg(name: string, type: string): boolean {
 /** The last file opened, so a trip to Calibrate and back does not make the person pick it again. */
 let lastOpened: OpenedFile | null = null
 
+/** The session's layer list and toggles, kept across tab switches beside the opened file. */
+let lastLayerView: {
+  readonly layers: readonly PdfLayer[]
+  readonly state: Record<string, boolean>
+} | null = null
+
 export function IngestScreen({
   pattern,
   unit,
@@ -64,6 +70,13 @@ export function IngestScreen({
   const [align, setAlign] = useState<PageAlign>('top')
   const [overlap, setOverlap] = useState(() => overlapFor(unit))
   const [svgDpi, setSvgDpi] = useState(() => String(lastOpened?.svgDpi ?? 96))
+  const [layers, setLayers] = useState<readonly PdfLayer[] | null>(() => lastLayerView?.layers ?? null)
+  const [layerState, setLayerState] = useState<Record<string, boolean> | null>(
+    () => lastLayerView?.state ?? null
+  )
+  const lastRunRef = useRef<{ target: OpenedFile; range: { from: number; to: number }; layout: Layout } | null>(
+    null
+  )
   const [busy, setBusy] = useState<'reading' | 'assembling' | null>(null)
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -92,6 +105,10 @@ export function IngestScreen({
     setBusy('reading')
     setError(null)
     setSvgDpi('96')
+    setLayers(null)
+    setLayerState(null)
+    lastLayerView = null
+    lastRunRef.current = null
     try {
       const bytes = await picked.arrayBuffer()
       if (isSvg(picked.name, picked.type)) {
@@ -166,14 +183,27 @@ export function IngestScreen({
     }
   }
 
-  async function run(target: OpenedFile, nextRange: { from: number; to: number }, next: Layout): Promise<void> {
+  async function run(
+    target: OpenedFile,
+    nextRange: { from: number; to: number },
+    next: Layout,
+    visibility: Record<string, boolean> | null = layerState
+  ): Promise<void> {
     const total = nextRange.to - nextRange.from + 1
+    lastRunRef.current = { target, range: nextRange, layout: next }
     setBusy('assembling')
     setError(null)
     setProgress({ done: 0, total })
     try {
       const pages = await outlinePages(copy(target.bytes), nextRange, {
-        onProgress: (done, count) => setProgress({ done, total: count })
+        onProgress: (done, count) => setProgress({ done, total: count }),
+        layerVisibility: visibility ?? undefined,
+        onLayers: (found) => {
+          const state = Object.fromEntries(found.map((layer) => [layer.id, layer.visible]))
+          lastLayerView = { layers: found, state }
+          setLayers(found)
+          setLayerState(state)
+        }
       })
       const outline = assemblePages(pages, next)
       onPattern({
@@ -189,6 +219,37 @@ export function IngestScreen({
       setBusy(null)
       setProgress(null)
     }
+  }
+
+  function applyLayers(next: Record<string, boolean>): void {
+    setLayerState(next)
+    setLayers((current) => {
+      if (!current) return current
+      const updated = current.map((layer) => ({
+        ...layer,
+        visible: next[layer.id] ?? layer.visible
+      }))
+      lastLayerView = { layers: updated, state: next }
+      return updated
+    })
+    const last =
+      lastRunRef.current ??
+      (file && pattern ? { target: file, range: pattern.range, layout: pattern.layout } : null)
+    if (!last) return
+    void run(last.target, last.range, last.layout, next)
+  }
+
+  function toggleLayer(id: string): void {
+    const current =
+      layerState ??
+      Object.fromEntries((layers ?? []).map((layer) => [layer.id, layer.visible]))
+    applyLayers({ ...current, [id]: !(current[id] ?? true) })
+  }
+
+  function setAllLayers(visible: boolean): void {
+    applyLayers(
+      Object.fromEntries((layers ?? []).map((layer) => [layer.id, visible]))
+    )
   }
 
   function submit(event: FormEvent): void {
@@ -248,6 +309,39 @@ export function IngestScreen({
                 This SVG has no physical units. Set the DPI it was drawn at to give the cast a true size.
               </p>
             </div>
+          </fieldset>
+        </form>
+      )}
+
+      {file?.kind === 'pdf' && layers && layers.length > 0 && (
+        <form className="tile-form layer-form" onSubmit={(event) => event.preventDefault()}>
+          <fieldset>
+            <legend>Layers</legend>
+            <div className="layer-list">
+              {layers.map((layer) => (
+                <label key={layer.id} className="layer-row">
+                  <input
+                    type="checkbox"
+                    checked={layer.visible}
+                    disabled={busy !== null}
+                    onChange={() => toggleLayer(layer.id)}
+                  />
+                  <span>{layer.name}</span>
+                </label>
+              ))}
+            </div>
+            <div className="layer-actions">
+              <button type="button" disabled={busy !== null} onClick={() => setAllLayers(true)}>
+                All on
+              </button>
+              <button type="button" disabled={busy !== null} onClick={() => setAllLayers(false)}>
+                All off
+              </button>
+            </div>
+            <p className="hint" role="status">
+              {layers.filter((layer) => layer.visible).length} of {layers.length} layer
+              {layers.length === 1 ? '' : 's'} on. Starts from the document&apos;s own visibility.
+            </p>
           </fieldset>
         </form>
       )}

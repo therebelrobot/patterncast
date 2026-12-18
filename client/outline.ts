@@ -64,6 +64,9 @@ export const PDF_OPS = {
   endPath: 28,
   clip: 29,
   eoClip: 30,
+  beginMarkedContent: 69,
+  beginMarkedContentProps: 70,
+  endMarkedContent: 71,
   paintFormXObjectBegin: 74,
   paintFormXObjectEnd: 75,
   constructPath: 91,
@@ -80,10 +83,41 @@ export type PathCommand =
 
 export type PaintKind = 'stroke' | 'fill'
 
+/**
+ * The optional-content membership pdf.js attaches to a marked-content block, as parsed from the
+ * PDF: an `/OCG` reference or an `/OCMD` combination of groups. Kept opaque apart from the fields
+ * that name the groups; visibility itself is decided by pdf.js's optional-content configuration.
+ */
+export interface OptionalContent {
+  readonly type?: string
+  readonly id?: string
+  readonly ids?: readonly string[]
+  readonly policy?: string | null
+  readonly expression?: unknown
+}
+
 export interface ExtractedPath {
   /** Which PDF operator painted it. Fills are outlined, but the distinction is kept. */
   readonly paint: PaintKind
   readonly commands: readonly PathCommand[]
+  /** The optional-content layer or membership this path was drawn inside, if any. */
+  readonly oc?: OptionalContent
+}
+
+/** Every optional-content group id an `/OCG` or `/OCMD` block can depend on. */
+export function optionalContentIds(oc: OptionalContent): string[] {
+  const ids: string[] = []
+  const add = (value: unknown): void => {
+    if (typeof value === 'string' && value !== 'And' && value !== 'Or' && value !== 'Not') {
+      if (!ids.includes(value)) ids.push(value)
+    } else if (Array.isArray(value)) {
+      for (const item of value) add(item)
+    }
+  }
+  if (typeof oc.id === 'string') add(oc.id)
+  if (Array.isArray(oc.ids)) for (const id of oc.ids) add(id)
+  add(oc.expression)
+  return ids
 }
 
 export interface Bounds {
@@ -271,7 +305,9 @@ export function extractOutline(
 
   const paths: ExtractedPath[] = []
   const stack: Matrix[] = []
+  const ocStack: (OptionalContent | null)[] = []
   let ctm: Matrix = IDENTITY
+  let currentOc: OptionalContent | null = null
 
   for (let i = 0; i < fnArray.length; i += 1) {
     const op = fnArray[i]
@@ -291,6 +327,29 @@ export function extractOutline(
         if (m) ctm = multiply(ctm, m)
         break
       }
+
+      case PDF_OPS.beginMarkedContentProps: {
+        ocStack.push(currentOc)
+        const tag = Array.isArray(args) ? args[0] : null
+        const properties = Array.isArray(args) ? args[1] : null
+        if (
+          tag === 'OC' &&
+          properties !== null &&
+          typeof properties === 'object' &&
+          !Array.isArray(properties)
+        ) {
+          currentOc = properties as OptionalContent
+        }
+        break
+      }
+
+      case PDF_OPS.beginMarkedContent:
+        ocStack.push(currentOc)
+        break
+
+      case PDF_OPS.endMarkedContent:
+        currentOc = ocStack.pop() ?? null
+        break
 
       case PDF_OPS.paintFormXObjectBegin: {
         stack.push(ctm)
@@ -314,7 +373,7 @@ export function extractOutline(
         if (commands.length === 0) break
         if (pageArea > 0 && isBackgroundRect(commands, pageArea)) break
 
-        paths.push({ paint: kind, commands })
+        paths.push(currentOc ? { paint: kind, commands, oc: currentOc } : { paint: kind, commands })
         break
       }
 
