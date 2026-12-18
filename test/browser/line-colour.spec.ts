@@ -141,3 +141,24 @@ test('line colour changes the stroke, not the pattern', async ({ page }) => {
   ).toHaveCount(0)
   await expect(page.getByRole('group', { name: 'Pattern size' }).locator('output')).toHaveText('100%')
 })
+
+test('alignment guides share the chosen line colour', async ({ page }) => {
+  await openPattern(page)
+  await openCast(page)
+
+  const control = colours(page)
+  await control.getByRole('button', { name: 'Light' }).click()
+  await page.getByLabel('Grid').check()
+  await settle(page)
+  const light = await ink(page)
+  expect(light.count).toBeGreaterThan(0)
+  expect(light.colours[0]?.slice(0, 3)).toEqual([255, 253, 247])
+  // If guides kept the old fixed pink, their full-alpha pixels would still be painted here.
+  expect(light.colours.some((c) => c[0] === 255 && c[1] === 45 && c[2] === 85)).toBe(false)
+
+  await control.getByRole('button', { name: 'Pink' }).click()
+  await settle(page)
+  const pink = await ink(page)
+  expect(pink.colours[0]?.slice(0, 3)).toEqual([255, 45, 85])
+  expect(pink.footprint).toEqual(light.footprint)
+})

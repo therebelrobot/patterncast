@@ -102,7 +102,6 @@ const DETECT_INTERVAL_MS = 120
 /** How much each detection pulls the tracked corners toward the new ones, so the overlay glides. */
 const TRACK_SMOOTHING = 0.4
 
-const OVERLAY_COLOUR = '#ff2d55'
 
 /** A press that moves less than this is a tap, not a pan (CSS pixels). */
 const TAP_SLOP_PX = 8
@@ -329,28 +328,36 @@ export function CastStage({
       context.lineJoin = 'round'
       context.lineCap = 'round'
 
-      context.strokeStyle = OVERLAY_COLOUR
-      context.lineWidth = baseWidth
-      for (const commands of [guides.grid, guides.border, guides.paper]) {
-        if (commands.length === 0) continue
-        context.stroke(pathFromCommands(warpCommands(commands, transform)))
-      }
-
+      const guidePaths = [guides.grid, guides.border, guides.paper]
+        .filter((commands) => commands.length > 0)
+        .map((commands) => pathFromCommands(warpCommands(commands, transform)))
       const paths = warpPaths(pattern.outline.paths, transform).map((warped) =>
         pathFromCommands(warped.commands)
       )
+      const wrongSidePath =
+        guides.wrongSide.length > 0
+          ? pathFromCommands(warpCommands(guides.wrongSide, transform))
+          : null
+
       // Outer strokes first, core last. Colour and width only: the geometry comes from the solve.
+      // Guides and the wrong-side marks share the chosen colour, like the pattern line.
+      for (const layer of colour.strokes) {
+        context.strokeStyle = layer.colour
+        context.lineWidth = baseWidth * layer.width
+        for (const path of guidePaths) context.stroke(path)
+      }
       for (const layer of colour.strokes) {
         context.strokeStyle = layer.colour
         context.lineWidth = baseWidth * layer.width
         for (const path of paths) context.stroke(path)
       }
-
-      if (guides.wrongSide.length > 0) {
+      if (wrongSidePath) {
         context.globalAlpha = 0.5
-        context.strokeStyle = OVERLAY_COLOUR
-        context.lineWidth = baseWidth * 0.75
-        context.stroke(pathFromCommands(warpCommands(guides.wrongSide, transform)))
+        for (const layer of colour.strokes) {
+          context.strokeStyle = layer.colour
+          context.lineWidth = baseWidth * layer.width * 0.75
+          context.stroke(wrongSidePath)
+        }
         context.globalAlpha = 1
       }
     }
