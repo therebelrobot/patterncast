@@ -10,12 +10,25 @@ import {
 import { captureFrame } from '../camera'
 import { detectFiducial } from '../detect'
 import {
+  IDENTITY_HOMOGRAPHY,
   NO_NUDGE,
+  applyHomography,
+  invertHomography,
   multiplyHomography,
   type Homography,
   type Nudge,
   type Point
 } from '../homography'
+import {
+  alignGrainHomography,
+  flipAboutLineHomography,
+  lineAngleRadians,
+  lineLengthMm,
+  moveByLineHomography,
+  nextLineId,
+  pointFromLengthAngle,
+  type CastLine
+} from '../castLine'
 import { accuracyLine, accuracyOfDetectedCorners, type Accuracy } from '../accuracy'
 import {
   GUIDE_IDS,
@@ -68,7 +81,8 @@ import {
   lineColourById,
   swatchOf
 } from '../lineColour'
-import { DEFAULT_UNITS, formatLength, type UnitSystem } from '../units'
+import { DEFAULT_UNITS, formatLength, formatQuantity, parseLength, type UnitSystem } from '../units'
+
 import { pathFromCommands } from '../renderOutline'
 import {
   MAX_SCALE,
@@ -138,12 +152,23 @@ export function CastStage({
   const cornersRef = useRef<readonly Point[] | null>(null)
   const nudgeRef = useRef<Nudge>(NO_NUDGE)
   const patternTransformRef = useRef<PatternTransform>(NO_PATTERN_TRANSFORM)
+  const linePoseRef = useRef<Homography>(IDENTITY_HOMOGRAPHY)
+  const nextLineNumber = useRef(1)
+  const drawingRef = useRef<{ pointerId: number; a: Point; b: Point } | null>(null)
 
   const [status, setStatus] = useState<Status>('starting')
   const [accuracy, setAccuracy] = useState<Accuracy | null>(null)
   const [nudge, setNudge] = useState<Nudge>(NO_NUDGE)
   /** A deliberate pose change, kept separate from the calibration nudge and from the view. */
   const [patternTransform, setPatternTransform] = useState<PatternTransform>(NO_PATTERN_TRANSFORM)
+  const [lines, setLines] = useState<readonly CastLine[]>([])
+  const [selectedLineId, setSelectedLineId] = useState<number | null>(null)
+  const [lineMode, setLineMode] = useState(false)
+  const [linePose, setLinePose] = useState<Homography>(IDENTITY_HOMOGRAPHY)
+  const [lineEdited, setLineEdited] = useState(false)
+  const [draft, setDraft] = useState<{ a: Point; b: Point } | null>(null)
+  const [lengthEntry, setLengthEntry] = useState('')
+  const [angleEntry, setAngleEntry] = useState('')
   const [lineThickness, setLineThickness] = useState(DEFAULT_LINE_THICKNESS)
   /** Legibility only: session state, never written anywhere. */
   const [lineColourId, setLineColourId] = useState(DEFAULT_LINE_COLOUR.id)
@@ -172,6 +197,10 @@ export function CastStage({
   useEffect(() => {
     patternTransformRef.current = patternTransform
   }, [patternTransform])
+
+  useEffect(() => {
+    linePoseRef.current = linePose
+  }, [linePose])
 
   // Attach whatever stream we were given. The element is only ever a viewer; the owner of the
   // stream decides when its tracks end.
@@ -265,6 +294,132 @@ export function CastStage({
     return () => window.clearInterval(id)
   }, [stream, calibration.method])
 
+  // --- the live page-to-image transform ---------------------------------
+  const pageToImage = useCallback((): Homography | null => {
+    if (!pattern || cameraMismatch) return null
+    const corners = calibration.method === 'manual'
+      ? frameSize
+        ? frameCorners(calibration.corners, frameSize.width, frameSize.height)
+        : null
+      : cornersRef.current
+    if (!corners) return null
+
+    const solve = overlayHomographyForReference({
+      detected: corners,
+      reference:
+        calibration.method === 'manual'
+          ? rectangleCorners(calibration.widthMm, calibration.heightMm)
+          : fiducialSquare(FIDUCIAL_SIZE_MM),
+      mmPerPx: pattern.outline.widthMm / pattern.outline.widthPx,
+      nudge: nudgeRef.current
+    })
+    if (!solve) return null
+
+    // The deliberate pose is applied in page space before the solve, so it never changes what
+    // calibration or the accuracy figure mean. Line edits compose after it, also in page space.
+    const pose = isTransformed(patternTransformRef.current)
+      ? patternTransformHomography(patternTransformRef.current, {
+          width: pattern.outline.widthPx,
+          height: pattern.outline.heightPx
+        })
+      : IDENTITY_HOMOGRAPHY
+    return multiplyHomography(multiplyHomography(solve, pose), linePoseRef.current)
+  }, [pattern, calibration, frameSize, cameraMismatch])
+
+  const pagePointFromEvent = useCallback(
+    (event: ReactPointerEvent<HTMLDivElement>): Point | null => {
+      const canvas = overlayRef.current
+      if (!canvas) return null
+      const rect = canvas.getBoundingClientRect()
+      if (rect.width === 0 || rect.height === 0) return null
+      const image = {
+        x: ((event.clientX - rect.left) / rect.width) * canvas.width,
+        y: ((event.clientY - rect.top) / rect.height) * canvas.height
+      }
+      const transform = pageToImage()
+      if (!transform) return null
+      const inverse = invertHomography(transform)
+      if (!inverse) return null
+      return applyHomography(inverse, image)
+    },
+    [pageToImage]
+  )
+
+  const effectiveMmPerPx = useCallback((): number => {
+    if (!pattern || pattern.outline.widthPx <= 0) return 0
+    return (
+      (pattern.outline.widthMm / pattern.outline.widthPx) * (patternTransform.resizePercent / 100)
+    )
+  }, [pattern, patternTransform])
+
+  const syncLineEntry = useCallback(
+    (line: CastLine): void => {
+      const scale = effectiveMmPerPx()
+      setLengthEntry(scale > 0 ? formatQuantity(lineLengthMm(line, scale), unit) : '')
+      setAngleEntry(((lineAngleRadians(line) * 180) / Math.PI).toFixed(1))
+    },
+    [effectiveMmPerPx, unit]
+  )
+
+  const selectedLine = lines.find((line) => line.id === selectedLineId) ?? null
+
+  const selectLine = useCallback(
+    (id: number | null): void => {
+      setSelectedLineId(id)
+      const line = lines.find((item) => item.id === id)
+      if (line) syncLineEntry(line)
+      else {
+        setLengthEntry('')
+        setAngleEntry('')
+      }
+    },
+    [lines, syncLineEntry]
+  )
+
+  const applyLineEdit = useCallback((edit: Homography): void => {
+    setLinePose((current) => multiplyHomography(edit, current))
+    setLineEdited(true)
+  }, [])
+
+  const resetLineEdits = useCallback((): void => {
+    setLinePose(IDENTITY_HOMOGRAPHY)
+    setLineEdited(false)
+  }, [])
+
+  const deleteLine = useCallback((): void => {
+    if (selectedLineId === null) return
+    const remaining = lines.filter((line) => line.id !== selectedLineId)
+    setLines(remaining)
+    setSelectedLineId(remaining[0]?.id ?? null)
+    if (remaining[0]) syncLineEntry(remaining[0])
+    else {
+      setLengthEntry('')
+      setAngleEntry('')
+    }
+  }, [lines, selectedLineId, syncLineEntry])
+
+  const applyNumeric = useCallback((): void => {
+    if (!selectedLine) return
+    const length = parseLength(lengthEntry, unit)
+    const degrees = Number(angleEntry)
+    if (length === null || !Number.isFinite(degrees)) return
+    const end = pointFromLengthAngle(
+      selectedLine.a,
+      length,
+      (degrees * Math.PI) / 180,
+      effectiveMmPerPx()
+    )
+    setLines((current) =>
+      current.map((line) => (line.id === selectedLine.id ? { ...line, b: end } : line))
+    )
+  }, [selectedLine, lengthEntry, angleEntry, unit, effectiveMmPerPx])
+
+  const toggleLineMode = useCallback((): void => {
+    drawingRef.current = null
+    setDraft(null)
+    setLineMode((current) => !current)
+  }, [])
+
   // Redraw the overlay as fast as the display allows, from the latest corners and nudge.
   useEffect(() => {
     let frame = 0
@@ -275,40 +430,11 @@ export function CastStage({
       if (!canvas || !context) return
 
       context.clearRect(0, 0, canvas.width, canvas.height)
-      if (!pattern || cameraMismatch) return
-      const manual = calibration.method === 'manual'
-      const corners = manual
-        ? frameSize
-          ? frameCorners(calibration.corners, frameSize.width, frameSize.height)
-          : null
-        : cornersRef.current
-      if (!corners) return
-
-      const mmPerPx = pattern.outline.widthMm / pattern.outline.widthPx
-      const solve: Homography | null = overlayHomographyForReference({
-        detected: corners,
-        reference:
-          calibration.method === 'manual'
-            ? rectangleCorners(calibration.widthMm, calibration.heightMm)
-            : fiducialSquare(FIDUCIAL_SIZE_MM),
-        mmPerPx,
-        nudge: nudgeRef.current
-      })
-      if (!solve) return
+      const transform = pageToImage()
+      if (!transform) return
+      if (!pattern) return
 
       const pose = patternTransformRef.current
-      // The deliberate pose is applied in page space before the solve, so it never changes what
-      // calibration or the accuracy figure mean. Both are composed from the same page centre.
-      const transform = isTransformed(pose)
-        ? multiplyHomography(
-            solve,
-            patternTransformHomography(pose, {
-              width: pattern.outline.widthPx,
-              height: pattern.outline.heightPx
-            })
-          )
-        : solve
-
       const guides = buildGuides({
         grid: activeGuides.grid,
         border: activeGuides.border,
@@ -318,13 +444,15 @@ export function CastStage({
         paperId: guidePaper,
         widthPx: pattern.outline.widthPx,
         heightPx: pattern.outline.heightPx,
-        mmPerPx,
+        mmPerPx: pattern.outline.widthMm / pattern.outline.widthPx,
         paths: pattern.outline.paths,
         mirrored: isMirrored(pose)
       })
 
       const colour = lineColourById(lineColourId)
       const baseWidth = overlayStrokeWidth(canvas.width, lineThickness)
+      const coreColour = colour.strokes[colour.strokes.length - 1]?.colour ?? '#ff2d55'
+
       context.lineJoin = 'round'
       context.lineCap = 'round'
 
@@ -360,13 +488,34 @@ export function CastStage({
         }
         context.globalAlpha = 1
       }
+
+      const handleRadius = Math.max(6, canvas.width * 0.008)
+      const drawLine = (line: CastLine, highlighted: boolean): void => {
+        const a = applyHomography(transform, line.a)
+        const b = applyHomography(transform, line.b)
+        context.strokeStyle = highlighted ? '#ffd166' : coreColour
+        context.lineWidth = highlighted ? baseWidth * 1.5 : baseWidth
+        context.beginPath()
+        context.moveTo(a.x, a.y)
+        context.lineTo(b.x, b.y)
+        context.stroke()
+        context.fillStyle = '#ffd166'
+        for (const point of [a, b]) {
+          context.beginPath()
+          context.arc(point.x, point.y, handleRadius, 0, Math.PI * 2)
+          context.fill()
+        }
+      }
+      for (const line of lines) drawLine(line, line.id === selectedLineId)
+      if (draft) drawLine({ id: -1, a: draft.a, b: draft.b }, true)
     }
 
     // Paint once now, not only on the next frame: a control change or a new frame size must never
     // leave the canvas cleared with the new picture not yet drawn.
     draw()
     return () => cancelAnimationFrame(frame)
-  }, [pattern, calibration, frameSize, cameraMismatch, lineThickness, lineColourId, activeGuides, guidePaper, unit])
+  }, [pattern, pageToImage, calibration, frameSize, cameraMismatch, lineThickness, lineColourId, lines, selectedLineId, draft, activeGuides, guidePaper, unit])
+
 
   // --- pan and zoom ------------------------------------------------------
   const pointers = useRef(new Map<number, { x: number; y: number }>())
@@ -435,6 +584,16 @@ export function CastStage({
   }, [view])
 
   const onPointerDown = (event: ReactPointerEvent<HTMLDivElement>): void => {
+    if (lineMode) {
+      if (drawingRef.current || pointers.current.size > 0) return
+      const point = pagePointFromEvent(event)
+      if (!point) return
+      pointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY })
+      event.currentTarget.setPointerCapture?.(event.pointerId)
+      drawingRef.current = { pointerId: event.pointerId, a: point, b: point }
+      setDraft({ a: point, b: point })
+      return
+    }
     if (!zoomable) return
     pointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY })
     event.currentTarget.setPointerCapture?.(event.pointerId)
@@ -453,6 +612,14 @@ export function CastStage({
   }
 
   const onPointerMove = (event: ReactPointerEvent<HTMLDivElement>): void => {
+    if (lineMode) {
+      if (drawingRef.current?.pointerId !== event.pointerId) return
+      const point = pagePointFromEvent(event)
+      if (!point) return
+      drawingRef.current = { ...drawingRef.current, b: point }
+      setDraft({ a: drawingRef.current.a, b: point })
+      return
+    }
     if (!zoomable) return
     const previous = pointers.current.get(event.pointerId)
     if (!previous) return
@@ -491,6 +658,20 @@ export function CastStage({
   }
 
   const onPointerUp = (event: ReactPointerEvent<HTMLDivElement>): void => {
+    if (lineMode) {
+      const drawing = drawingRef.current
+      endPointer(event)
+      if (drawing && drawing.pointerId === event.pointerId) {
+        drawingRef.current = null
+        setDraft(null)
+        const line: CastLine = { id: nextLineNumber.current, a: drawing.a, b: drawing.b }
+        nextLineNumber.current += 1
+        setLines((current) => [...current, line])
+        setSelectedLineId(line.id)
+        syncLineEntry(line)
+      }
+      return
+    }
     const candidate = tapCandidate.current
     const wasTap = Boolean(
       candidate &&
@@ -503,6 +684,14 @@ export function CastStage({
     if (wasTap && rect) {
       tapAt({ x: event.clientX - rect.left, y: event.clientY - rect.top })
     }
+  }
+
+  const onPointerEnd = (event: ReactPointerEvent<HTMLDivElement>): void => {
+    if (lineMode && drawingRef.current?.pointerId === event.pointerId) {
+      drawingRef.current = null
+      setDraft(null)
+    }
+    endPointer(event)
   }
 
   // A fixed physical step for the arrow keys, taken at the calibration's own scale. It moves the
@@ -577,6 +766,19 @@ export function CastStage({
         case '0':
           setPatternTransform(NO_PATTERN_TRANSFORM)
           break
+        case 'l':
+          toggleLineMode()
+          break
+        case '[':
+          if (!lineMode) selectLine(nextLineId(lines, selectedLineId, -1))
+          break
+        case ']':
+          if (!lineMode) selectLine(nextLineId(lines, selectedLineId, 1))
+          break
+        case 'delete':
+        case 'backspace':
+          if (!lineMode) deleteLine()
+          break
         case 'arrowleft':
           event.preventDefault()
           nudgeByStep(-1, 0)
@@ -597,7 +799,7 @@ export function CastStage({
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [nudgeByStep, zoomable, view, fitView, restoreView])
+  }, [nudgeByStep, zoomable, view, fitView, restoreView, toggleLineMode, selectLine, deleteLine, lineMode, lines, selectedLineId])
 
   const bounds = sizeOf()
   const settled = clampView(view, { width: bounds.width, height: bounds.height })
@@ -618,8 +820,8 @@ export function CastStage({
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
-        onPointerCancel={endPointer}
-        onPointerLeave={endPointer}
+        onPointerCancel={onPointerEnd}
+        onPointerLeave={onPointerEnd}
       >
         <div className="stage-content" style={stageStyle}>
           <video ref={videoRef} className="camera" autoPlay playsInline muted />
@@ -734,6 +936,123 @@ export function CastStage({
           </button>
         )}
       </div>
+
+      <div className="line-controls no-print" role="group" aria-label="Cast line">
+        <button
+          type="button"
+          aria-label="Draw a line"
+          aria-pressed={lineMode}
+          onClick={toggleLineMode}
+        >
+          {lineMode ? 'Drawing…' : 'Draw line'} <kbd>L</kbd>
+        </button>
+        <output aria-live="polite">
+          {lines.length} {lines.length === 1 ? 'line' : 'lines'}
+        </output>
+        {lines.length > 0 && (
+          <>
+            <button
+              type="button"
+              aria-label="Previous line"
+              onClick={() => selectLine(nextLineId(lines, selectedLineId, -1))}
+            >
+              ‹ Prev
+            </button>
+            <button
+              type="button"
+              aria-label="Next line"
+              onClick={() => selectLine(nextLineId(lines, selectedLineId, 1))}
+            >
+              Next ›
+            </button>
+            <button type="button" aria-label="Delete line" disabled={!selectedLine} onClick={deleteLine}>
+              Delete
+            </button>
+            <div className="line-list" role="group" aria-label="Lines">
+              {lines.map((line, index) => (
+                <button
+                  key={line.id}
+                  type="button"
+                  aria-label={`Line ${index + 1}`}
+                  aria-pressed={line.id === selectedLineId}
+                  onClick={() => selectLine(line.id)}
+                >
+                  {index + 1}
+                </button>
+              ))}
+            </div>
+          </>
+        )}
+        {selectedLine && (
+          <>
+            <output aria-live="polite">
+              {formatLength(lineLengthMm(selectedLine, effectiveMmPerPx()), unit)}
+            </output>
+            <label>
+              Length
+              <input
+                aria-label="Line length"
+                type="text"
+                inputMode="decimal"
+                value={lengthEntry}
+                onChange={(event) => setLengthEntry(event.target.value)}
+              />
+            </label>
+            <label>
+              Angle
+              <input
+                aria-label="Line angle"
+                type="number"
+                step="0.1"
+                value={angleEntry}
+                onChange={(event) => setAngleEntry(event.target.value)}
+              />
+            </label>
+            <button type="button" aria-label="Set line by numbers" onClick={applyNumeric}>
+              Set
+            </button>
+            <button
+              type="button"
+              aria-label="Align grain to line"
+              onClick={() =>
+                applyLineEdit(
+                  alignGrainHomography(selectedLine, {
+                    width: pattern?.outline.widthPx ?? 0,
+                    height: pattern?.outline.heightPx ?? 0
+                  })
+                )
+              }
+            >
+              Align grain
+            </button>
+            <button
+              type="button"
+              aria-label="Flip along line"
+              onClick={() => applyLineEdit(flipAboutLineHomography(selectedLine))}
+            >
+              Flip along
+            </button>
+            <button
+              type="button"
+              aria-label="Move by line length"
+              onClick={() => applyLineEdit(moveByLineHomography(selectedLine))}
+            >
+              Move by length
+            </button>
+          </>
+        )}
+        {lineEdited && (
+          <button type="button" aria-label="Reset line edits" className="link" onClick={resetLineEdits}>
+            Reset line edits
+          </button>
+        )}
+      </div>
+      {selectedLine && (
+        <p className="line-note no-print">
+          Length is measured on the pattern. The overlay still assumes a flat surface, so treat the
+          line as a cutting guide, not a guarantee.
+        </p>
+      )}
 
       <div className="resize-controls no-print" role="group" aria-label="Pattern size">
         <label htmlFor="resize-percent">Pattern size</label>
