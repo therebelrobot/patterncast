@@ -98,21 +98,35 @@ interface StatLike {
  * ICE nominates one candidate pair for the life of the connection: relayed if either end of that
  * pair is a TURN candidate, direct otherwise. Saying which one is in use is a statement of fact,
  * not a setting — "P2P for video, relay only when we must" is ICE's own behaviour.
+ *
+ * The `transport` stat's `selectedCandidatePairId` names that pair. It is the authoritative answer
+ * where present: `nominated` is not set by every browser, and a report can hold more than one
+ * succeeded pair (an ICE restart, for example), so the first succeeded pair is only a fallback.
  */
 export function transportOf(stats: Iterable<[string, StatLike]>): Transport {
   const byId = new Map<string, StatLike>()
   for (const [id, stat] of stats) byId.set(id, stat)
 
   let chosen: StatLike | undefined
-  for (const [, stat] of byId) {
-    if (stat.type !== 'candidate-pair') continue
-    const succeeded = stat.state === 'succeeded'
-    const nominated = stat.nominated === true
-    if (nominated && succeeded) {
-      chosen = stat
+  for (const stat of byId.values()) {
+    if (stat.type !== 'transport') continue
+    const id = stat.selectedCandidatePairId
+    if (typeof id === 'string' && byId.get(id)?.type === 'candidate-pair') {
+      chosen = byId.get(id)
       break
     }
-    if (succeeded && !chosen) chosen = stat
+  }
+  if (!chosen) {
+    for (const [, stat] of byId) {
+      if (stat.type !== 'candidate-pair') continue
+      const succeeded = stat.state === 'succeeded'
+      const nominated = stat.nominated === true
+      if (nominated && succeeded) {
+        chosen = stat
+        break
+      }
+      if (succeeded && !chosen) chosen = stat
+    }
   }
   if (!chosen) return 'unknown'
 
