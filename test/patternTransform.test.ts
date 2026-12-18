@@ -7,6 +7,7 @@ import {
   PHYSICAL_NUDGE_MM,
   RESIZE_STEP_PERCENT,
   applyPatternTransform,
+  isMirrored,
   isResized,
   isTransformed,
   mirrorPattern,
@@ -28,6 +29,16 @@ function closeTo(a: number, b: number, message?: string): void {
 test('no transform leaves the page alone', () => {
   assert.deepEqual(applyPatternTransform(AT, NO_PATTERN_TRANSFORM, PAGE), AT)
   assert.ok(!isTransformed(NO_PATTERN_TRANSFORM))
+})
+
+test('a mirror means exactly one axis flipped, not a 180° turn', () => {
+  assert.ok(!isMirrored(NO_PATTERN_TRANSFORM))
+  const h = mirrorPattern(NO_PATTERN_TRANSFORM, 'horizontal')
+  const v = mirrorPattern(NO_PATTERN_TRANSFORM, 'vertical')
+  assert.ok(isMirrored(h))
+  assert.ok(isMirrored(v))
+  assert.ok(!isMirrored(mirrorPattern(h, 'vertical')))
+  assert.ok(!isMirrored(rotatePattern(NO_PATTERN_TRANSFORM, 2)))
 })
 
 test('a mirror flips about the page centre, not the origin', () => {
