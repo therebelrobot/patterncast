@@ -208,3 +208,69 @@ test('malformed XML is refused rather than rendered as nonsense', () => {
     (error: unknown) => error instanceof SvgError && error.reason === 'malformed'
   )
 })
+
+test('a mismatched viewBox keeps the physical page and centres with the default meet', () => {
+  const outline = outlineSvg(
+    '<svg width="100mm" height="50mm" viewBox="0 0 100 100"><path d="M0 0 L100 0" /></svg>'
+  )
+
+  assert.equal(outline.widthMm, 100)
+  assert.equal(outline.heightMm, 50)
+  assert.equal(outline.widthPx, 1600)
+  assert.equal(outline.heightPx, 800)
+  // 50 mm × 50 mm content centred horizontally in a 100 mm page: 25 mm inset = 400 px.
+  assert.deepEqual(outline.paths[0]?.commands, [
+    { op: 'M', x: 400, y: 0 },
+    { op: 'L', x: 1200, y: 0 }
+  ])
+})
+
+test('preserveAspectRatio none stretches the viewBox to the physical page', () => {
+  const outline = outlineSvg(
+    '<svg width="100mm" height="50mm" viewBox="0 0 100 100" preserveAspectRatio="none">' +
+      '<path d="M0 0 L100 0 L100 100" /></svg>'
+  )
+
+  assert.equal(outline.widthMm, 100)
+  assert.equal(outline.heightMm, 50)
+  assert.deepEqual(outline.paths[0]?.commands, [
+    { op: 'M', x: 0, y: 0 },
+    { op: 'L', x: 1600, y: 0 },
+    { op: 'L', x: 1600, y: 800 }
+  ])
+})
+
+test('preserveAspectRatio alignment places the content at the named edge', () => {
+  const atMin = outlineSvg(
+    '<svg width="100mm" height="50mm" viewBox="0 0 100 100" preserveAspectRatio="xMinYMin meet">' +
+      '<path d="M0 0 L100 0" /></svg>'
+  )
+  assert.deepEqual(atMin.paths[0]?.commands, [
+    { op: 'M', x: 0, y: 0 },
+    { op: 'L', x: 800, y: 0 }
+  ])
+
+  const atMax = outlineSvg(
+    '<svg width="100mm" height="50mm" viewBox="0 0 100 100" preserveAspectRatio="xMaxYMax meet">' +
+      '<path d="M0 0 L100 0" /></svg>'
+  )
+  assert.deepEqual(atMax.paths[0]?.commands, [
+    { op: 'M', x: 800, y: 0 },
+    { op: 'L', x: 1600, y: 0 }
+  ])
+})
+
+test('preserveAspectRatio slice fills the page and clips the overflow', () => {
+  const outline = outlineSvg(
+    '<svg width="100mm" height="50mm" viewBox="0 0 100 100" preserveAspectRatio="xMidYMid slice">' +
+      '<path d="M50 0 L50 100" /></svg>'
+  )
+
+  assert.equal(outline.widthMm, 100)
+  assert.equal(outline.heightMm, 50)
+  // A full-height vertical line is cropped to the 50 mm page height.
+  assert.deepEqual(outline.paths[0]?.commands, [
+    { op: 'M', x: 800, y: 0 },
+    { op: 'L', x: 800, y: 800 }
+  ])
+})
