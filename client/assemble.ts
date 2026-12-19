@@ -244,6 +244,7 @@ function clipCommands(commands: readonly PathCommand[], rect: Rect): PathCommand
       if (!drawing) begin(cut[0])
       out.push({ op: 'L', x: cut[1].x, y: cut[1].y })
     }
+    if (!pointInside(b, rect)) drawing = false
   }
 
   for (const command of commands) {
@@ -296,6 +297,15 @@ function inside(box: Rect, rect: Rect): boolean {
 
 function outside(box: Rect, rect: Rect): boolean {
   return box.right < rect.left || box.left > rect.right || box.bottom < rect.top || box.top > rect.bottom
+}
+
+function pointInside(point: Point, rect: Rect): boolean {
+  return (
+    point.x >= rect.left &&
+    point.x <= rect.right &&
+    point.y >= rect.top &&
+    point.y <= rect.bottom
+  )
 }
 
 /** Liang–Barsky: the part of one straight segment inside the rectangle, or null. */
