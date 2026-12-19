@@ -210,10 +210,12 @@ function clipCommands(commands: readonly PathCommand[], rect: Rect): PathCommand
   let current: Point | null = null
   let start: Point | null = null
   let drawing = false
+  let drawingFrom: Point | null = null
 
   const begin = (point: Point): void => {
     out.push({ op: 'M', x: point.x, y: point.y })
     drawing = true
+    drawingFrom = point
   }
 
   /** One segment from `a` to `b`. `curve` is the original command, kept as-is when it fits. */
@@ -251,16 +253,23 @@ function clipCommands(commands: readonly PathCommand[], rect: Rect): PathCommand
       current = { x: command.x, y: command.y }
       start = current
       drawing = false
+      drawingFrom = null
       continue
     }
     if (command.op === 'Z') {
       if (current && start) {
-        // A close that fits stays a close: the subpath keeps its shape for anything downstream.
-        if (drawing && inside(boxOf(current, start), rect)) out.push({ op: 'Z' })
+        // A close that fits stays a close only when the subpath still starts at the original M.
+        const closesAtStart =
+          drawing &&
+          drawingFrom !== null &&
+          (drawingFrom as Point).x === start.x &&
+          (drawingFrom as Point).y === start.y
+        if (closesAtStart && inside(boxOf(current, start), rect)) out.push({ op: 'Z' })
         else segment(current, start)
       }
       current = start
       drawing = false
+      drawingFrom = null
       continue
     }
     if (!current) continue
