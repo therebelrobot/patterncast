@@ -247,12 +247,61 @@ export function commandBounds(commands: readonly PathCommand[]): Bounds | null {
   return any ? { minX, minY, maxX, maxY } : null
 }
 
-/** A simple closed shape that covers nearly the whole page is a background, not a line. */
-function isBackgroundRect(commands: readonly PathCommand[], pageArea: number): boolean {
-  if (commands.length > 6) return false
-  const b = commandBounds(commands)
-  if (!b) return false
-  return (b.maxX - b.minX) * (b.maxY - b.minY) >= pageArea * 0.9
+/**
+ * A filled, axis-aligned rectangle that covers nearly the whole page is a background, not a line.
+ * Paint kind and shape both matter: a large stroked frame or a diagonal line spanning the page has
+ * a large bounding box but is real pattern geometry.
+ */
+function isBackgroundRect(
+  commands: readonly PathCommand[],
+  pageArea: number,
+  kind: PaintKind
+): boolean {
+  if (kind !== 'fill') return false
+  const bounds = rectangleBounds(commands)
+  if (!bounds) return false
+  return (bounds.maxX - bounds.minX) * (bounds.maxY - bounds.minY) >= pageArea * 0.9
+}
+
+/** The bounds when `commands` describe axis-aligned rectangle corners, else null. */
+function rectangleBounds(commands: readonly PathCommand[]): Bounds | null {
+  const points: Array<{ readonly x: number; readonly y: number }> = []
+  for (const command of commands) {
+    switch (command.op) {
+      case 'M':
+        if (points.length > 0) return null
+        points.push({ x: command.x, y: command.y })
+        break
+      case 'L':
+        points.push({ x: command.x, y: command.y })
+        break
+      case 'Z':
+        break
+      default:
+        return null
+    }
+  }
+
+  if (points.length === 5) {
+    const first = points[0]
+    const last = points[4]
+    if (!first || !last || first.x !== last.x || first.y !== last.y) return null
+    points.pop()
+  }
+  if (points.length !== 4) return null
+
+  const xs = [...new Set(points.map((point) => point.x))]
+  const ys = [...new Set(points.map((point) => point.y))]
+  if (xs.length !== 2 || ys.length !== 2) return null
+  const corners = new Set(points.map((point) => `${point.x},${point.y}`))
+  if (corners.size !== 4) return null
+
+  return {
+    minX: Math.min(...xs),
+    minY: Math.min(...ys),
+    maxX: Math.max(...xs),
+    maxY: Math.max(...ys)
+  }
 }
 
 /**
@@ -312,7 +361,7 @@ export function extractOutline(
 
         const commands = commandsFromBuffer(buffer, multiply(viewport, ctm))
         if (commands.length === 0) break
-        if (pageArea > 0 && isBackgroundRect(commands, pageArea)) break
+        if (pageArea > 0 && isBackgroundRect(commands, pageArea, kind)) break
 
         paths.push({ paint: kind, commands })
         break
