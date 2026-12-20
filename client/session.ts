@@ -116,6 +116,13 @@ let expiryTimer: number | undefined
 let deadlineTimer: number | undefined
 let reconnectTimer: number | undefined
 
+/**
+ * Bumped by every teardown. A start or join captures it before its first await, so Stop or Back
+ * while a camera, key or room is still opening cancels what was in flight instead of letting it
+ * publish a hidden session and leave the camera or room socket running after the person left.
+ */
+let sessionRun = 0
+
 /** The rig's offer, kept if it lands before the person has confirmed a typed code. */
 let pendingOffer: string | null = null
 
@@ -130,9 +137,13 @@ let earlyCandidates: RTCIceCandidateInit[] = []
 /** What the SDP must be signed with: the ticket's fingerprint, or the one the person confirmed. */
 let expected: string | null = null
 
-async function getIdentity(): Promise<Identity> {
+async function getIdentity(run: number = sessionRun): Promise<Identity | null> {
+  if (run !== sessionRun) return null
+  if (identity) return identity
   // Cleared by `teardown`, so every pairing gets its own key rather than reusing one across rooms.
-  identity ??= await generateIdentity()
+  const generated = await generateIdentity()
+  if (run !== sessionRun) return null
+  identity ??= generated
   return identity
 }
 
@@ -173,11 +184,11 @@ function peerLeft(liveMessage: string, pendingMessage: string): void {
  * The handshake never completed. Ask the Worker whether it is up before saying anything about the
  * code: a failed upgrade cannot distinguish an outage from a refusal, and the browser will not say.
  */
-async function handleUnreachable(): Promise<void> {
-  if (!awaitingRoom()) return
+async function handleUnreachable(run: number = sessionRun): Promise<void> {
+  if (run !== sessionRun || !awaitingRoom()) return
   const probe = await probeSignalling(SIGNAL_URL)
   // The person may have gone back to the single device while the probe was in the air.
-  if (!awaitingRoom()) return
+  if (run !== sessionRun || !awaitingRoom()) return
 
   if (signallingVerdict(probe) === 'unavailable') {
     fail(SIGNALLING_UNAVAILABLE, 'unavailable')
@@ -203,6 +214,7 @@ export function stop(): void {
 }
 
 function teardown(): void {
+  sessionRun += 1
   clearTimers()
   link?.close()
   link = null
@@ -236,6 +248,7 @@ function armExpiry(): void {
 /** Rig: open the camera, mint a ticket, and wait for a handheld. */
 export async function startRig(): Promise<void> {
   stop()
+  const run = sessionRun
   if (!SIGNAL_URL) {
     set({ status: 'failed', error: 'Pairing needs a signalling server. Set VITE_SIGNAL_URL.' })
     return
@@ -243,9 +256,15 @@ export async function startRig(): Promise<void> {
 
   set({ role: 'rig', status: 'opening', error: null })
   try {
-    const id = await getIdentity()
+    const id = await getIdentity(run)
+    if (!id || run !== sessionRun) return
     // Camera first: a rig with no camera can never show the cloth, so fail before offering a code.
-    camera = await openCamera({ width: 1280, height: 720 })
+    const opened = await openCamera({ width: 1280, height: 720 })
+    if (run !== sessionRun) {
+      opened.stop()
+      return
+    }
+    camera = opened
     set({ local: camera.stream })
 
     const ticket: PairingTicket = { code: generateCode(), fingerprint: id.fingerprint }
@@ -255,54 +274,75 @@ export async function startRig(): Promise<void> {
       expiresAt: Date.now() + TICKET_TTL_MS
     })
 
-    room = await connectRoom({
+    const connected = await connectRoom({
       signalUrl: SIGNAL_URL,
       code: ticket.code,
       role: 'rig',
       fingerprint: id.fingerprint,
       onPeer: (event) => {
+        if (run !== sessionRun) return
         if (event === 'left') {
           peerLeft('The handheld left.', 'The handheld left before the cast was ready.')
         }
       },
       onHello: (hello) => {
+        if (run !== sessionRun) return
         if (hello.role !== 'handheld') return
         set({ peerFingerprint: hello.fingerprint })
         void offerToPeer()
       },
-      onSignal: (payload) => void handleSignal(payload),
-      onUnreachable: () => void handleUnreachable(),
+      onSignal: (payload) => {
+        if (run === sessionRun) void handleSignal(payload)
+      },
+      onUnreachable: () => {
+        if (run === sessionRun) void handleUnreachable(run)
+      },
       onClosed: (reason) => {
+        if (run !== sessionRun) return
         if (state.status === 'waiting' || state.status === 'connecting') fail(reason)
       }
     })
+    if (run !== sessionRun) {
+      connected.close()
+      return
+    }
+    room = connected
 
     set({ status: 'waiting' })
     armExpiry()
   } catch (cause) {
+    if (run !== sessionRun) return
     fail(messageOf(cause))
   }
 }
 
 async function offerToPeer(): Promise<void> {
   if (link || !camera) return
+  const run = sessionRun
   try {
-    const id = await getIdentity()
+    const id = await getIdentity(run)
+    if (!id) return
     const iceServers = await fetchIceServers(SIGNAL_URL, state.ticket?.code ?? '')
+    if (run !== sessionRun || !camera) return
     link = createLink({
       role: 'rig',
       identity: id,
       iceServers,
       send: (payload) => room?.send({ type: 'signal', payload }),
       onRemoteStream: () => undefined,
-      onConnectionState: handleConnectionState,
-      onTransport: (transport) => set({ transport })
+      onConnectionState: (connection) => {
+        if (run === sessionRun) handleConnectionState(connection)
+      },
+      onTransport: (transport) => {
+        if (run === sessionRun) set({ transport })
+      }
     })
     releaseCandidates()
     set({ status: 'connecting' })
     startDeadline()
     await link.offer(camera.stream)
   } catch (cause) {
+    if (run !== sessionRun) return
     fail(messageOf(cause))
   }
 }
@@ -324,6 +364,7 @@ export async function joinWithTicket(ticket: PairingTicket): Promise<void> {
 
 async function join(input: { code: string; fingerprint: string | null }): Promise<void> {
   stop()
+  const run = sessionRun
   if (!SIGNAL_URL) {
     set({ status: 'failed', error: 'Pairing needs a signalling server. Set VITE_SIGNAL_URL.' })
     return
@@ -339,13 +380,15 @@ async function join(input: { code: string; fingerprint: string | null }): Promis
   })
 
   try {
-    const id = await getIdentity()
-    room = await connectRoom({
+    const id = await getIdentity(run)
+    if (!id || run !== sessionRun) return
+    const connected = await connectRoom({
       signalUrl: SIGNAL_URL,
       code: input.code,
       role: 'handheld',
       fingerprint: id.fingerprint,
       onPeer: (event) => {
+        if (run !== sessionRun) return
         if (event === 'left') {
           peerLeft(
             'The rig left. Pair again to reconnect.',
@@ -353,16 +396,29 @@ async function join(input: { code: string; fingerprint: string | null }): Promis
           )
         }
       },
-      onHello: (hello) => handleHello(hello.fingerprint, hello.role),
-      onSignal: (payload) => void handleSignal(payload),
-      onUnreachable: () => void handleUnreachable(),
+      onHello: (hello) => {
+        if (run === sessionRun) handleHello(hello.fingerprint, hello.role)
+      },
+      onSignal: (payload) => {
+        if (run === sessionRun) void handleSignal(payload)
+      },
+      onUnreachable: () => {
+        if (run === sessionRun) void handleUnreachable(run)
+      },
       onClosed: (reason) => {
+        if (run !== sessionRun) return
         if (state.status === 'waiting' || state.status === 'confirm' || state.status === 'connecting') {
           fail(reason)
         }
       }
     })
+    if (run !== sessionRun) {
+      connected.close()
+      return
+    }
+    room = connected
   } catch (cause) {
+    if (run !== sessionRun) return
     fail(messageOf(cause))
   }
 }
@@ -466,23 +522,33 @@ async function answerOffer(sdp: string): Promise<void> {
   if (link) return
 
   pendingOffer = null
+  const run = sessionRun
   try {
-    const id = await getIdentity()
+    const id = await getIdentity(run)
+    if (!id) return
     const iceServers = await fetchIceServers(SIGNAL_URL, state.ticket?.code ?? '')
+    if (run !== sessionRun) return
     link = createLink({
       role: 'handheld',
       identity: id,
       iceServers,
       send: (payload) => room?.send({ type: 'signal', payload }),
-      onRemoteStream: (stream) => set({ remote: stream }),
-      onConnectionState: handleConnectionState,
-      onTransport: (transport) => set({ transport })
+      onRemoteStream: (stream) => {
+        if (run === sessionRun) set({ remote: stream })
+      },
+      onConnectionState: (connection) => {
+        if (run === sessionRun) handleConnectionState(connection)
+      },
+      onTransport: (transport) => {
+        if (run === sessionRun) set({ transport })
+      }
     })
     releaseCandidates()
     set({ status: 'connecting' })
     startDeadline()
     await link.answer(sdp)
   } catch (cause) {
+    if (run !== sessionRun) return
     fail(messageOf(cause))
   }
 }
