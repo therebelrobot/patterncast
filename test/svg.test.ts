@@ -171,6 +171,59 @@ test('horizontal, vertical, relative and repeated path commands are read', () =>
   ])
 })
 
+test('basic shapes accept lengths with units and place them at the right size', () => {
+  const page = '<svg xmlns="http://www.w3.org/2000/svg" width="100mm" height="100mm">'
+  const size = outlineSvg(
+    `${page}<rect x="10mm" y="5mm" width="20mm" height="10mm" />` +
+      '<line x1="0" y1="0" x2="50mm" y2="0" />' +
+      '<circle cx="25mm" cy="50mm" r="5mm" />' +
+      '<ellipse cx="25mm" cy="50mm" rx="1cm" ry="5mm" />' +
+      '<line x1="0" y1="0" x2="72pt" y2="6pc" /></svg>'
+  )
+
+  assert.equal(size.paths.length, 5)
+  // A 100 mm page renders at 1600 px, so 1 mm is 16 px.
+  const rect = size.paths[0]?.commands ?? []
+  assert.equal(rect.length, 5)
+  const corners = [[10, 5], [30, 5], [30, 15], [10, 15]] as const
+  corners.forEach(([mmX, mmY], index) => {
+    const corner = point(rect[index])
+    assert.ok(Math.abs(corner.x - mmX * 16) < 1e-6, `rect corner ${index} x`)
+    assert.ok(Math.abs(corner.y - mmY * 16) < 1e-6, `rect corner ${index} y`)
+  })
+  assert.equal(rect[4]?.op, 'Z')
+
+  assert.deepEqual(size.paths[1]?.commands, [
+    { op: 'M', x: 0, y: 0 },
+    { op: 'L', x: 800, y: 0 }
+  ])
+
+  const circle = point(size.paths[2]?.commands[0])
+  assert.ok(Math.abs(circle.x - 480) < 1e-6)
+  assert.ok(Math.abs(circle.y - 800) < 1e-6)
+
+  const ellipse = point(size.paths[3]?.commands[0])
+  assert.ok(Math.abs(ellipse.x - 560) < 1e-6)
+  assert.ok(Math.abs(ellipse.y - 800) < 1e-6)
+
+  // 72 pt and 6 pc both equal one inch = 25.4 mm = 406.4 px at this page scale.
+  const end = point(size.paths[4]?.commands[1])
+  assert.ok(Math.abs(end.x - 406.4) < 1e-6)
+  assert.ok(Math.abs(end.y - 406.4) < 1e-6)
+})
+
+test('percentage and unparseable shape lengths keep the fallback and are not guessed', () => {
+  const page = '<svg xmlns="http://www.w3.org/2000/svg" width="100mm" height="100mm">'
+  assert.throws(
+    () => outlineSvg(`${page}<rect x="0" y="0" width="50%" height="50%" /></svg>`),
+    (error: unknown) => error instanceof SvgError && error.reason === 'no-geometry'
+  )
+  assert.throws(
+    () => outlineSvg(`${page}<circle cx="nope" cy="nope" r="nope" /></svg>`),
+    (error: unknown) => error instanceof SvgError && error.reason === 'no-geometry'
+  )
+})
+
 test('smooth curves and arcs produce geometry that ends where requested', () => {
   const curves = outlineSvg(
     `${mm100}<path d="M0 0 C1 1 2 2 3 3 S4 4 5 5 Q6 6 7 7 T8 8" /></svg>`

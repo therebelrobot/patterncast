@@ -556,8 +556,10 @@ function ellipseCommands(cx: number, cy: number, rx: number, ry: number): PathCo
 function numberAttr(attrs: Readonly<Record<string, string>>, name: string, fallback = 0): number {
   const raw = attrs[name]
   if (raw === undefined) return fallback
-  const value = Number(raw)
-  return Number.isFinite(value) ? value : fallback
+  const length = svgLength(raw)
+  if (!length) return fallback
+  const value = lengthToPx(length)
+  return value !== null && Number.isFinite(value) ? value : fallback
 }
 
 function geometryOf(node: XmlNode): PathCommand[] {
