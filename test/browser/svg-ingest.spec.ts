@@ -23,6 +23,10 @@ const RASTER_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="100mm" height
   <image href="data:image/png;base64,AAAA" width="100" height="50" />
 </svg>`
 
+const WIDTH_ONLY_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="100mm" viewBox="0 0 100 50">
+  <path d="M0 0 H100 V50 H0 Z" />
+</svg>`
+
 async function pick(page: Page, name: string, svg: string): Promise<void> {
   await page.goto('/app/')
   await page.getByRole('button', { name: 'Pattern', exact: true }).click()
@@ -52,6 +56,13 @@ test('a mismatched viewBox keeps the physical page size', async ({ page }) => {
 
   await expect(summary(page)).toContainText('3.94 in × 1.97 in')
   await expect(summary(page)).toContainText('1 line')
+})
+
+test('an SVG with one physical dimension derives the other from its viewBox', async ({ page }) => {
+  await pick(page, 'width-only.svg', WIDTH_ONLY_SVG)
+
+  await expect(summary(page)).toContainText('3.94 in × 1.97 in')
+  await expect(page.getByLabel('DPI')).toHaveCount(0)
 })
 test('a unitless SVG can be sized by choosing a DPI', async ({ page }) => {
   await pick(page, 'unitless.svg', UNITLESS_SVG)
