@@ -27,6 +27,12 @@ const WIDTH_ONLY_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="100mm" vi
   <path d="M0 0 H100 V50 H0 Z" />
 </svg>`
 
+const SHAPE_UNITS_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="100mm" height="100mm">
+  <rect x="5mm" y="5mm" width="40mm" height="40mm" />
+  <circle cx="70mm" cy="25mm" r="20mm" />
+  <ellipse cx="25mm" cy="75mm" rx="20mm" ry="15mm" />
+</svg>`
+
 async function pick(page: Page, name: string, svg: string): Promise<void> {
   await page.goto('/app/')
   await page.getByRole('button', { name: 'Pattern', exact: true }).click()
@@ -63,6 +69,14 @@ test('an SVG with one physical dimension derives the other from its viewBox', as
 
   await expect(summary(page)).toContainText('3.94 in × 1.97 in')
   await expect(page.getByLabel('DPI')).toHaveCount(0)
+})
+
+test('basic shapes with physical units are rendered, not dropped', async ({ page }) => {
+  await pick(page, 'shapes.svg', SHAPE_UNITS_SVG)
+
+  await expect(summary(page)).toContainText('3 lines')
+  await expect(summary(page)).toContainText('3.94 in × 3.94 in')
+  await expect(page.locator('p.note.error')).toHaveCount(0)
 })
 test('a unitless SVG can be sized by choosing a DPI', async ({ page }) => {
   await pick(page, 'unitless.svg', UNITLESS_SVG)
