@@ -111,9 +111,29 @@ export function manualCornerErrorPx(frameWidth: number, displayWidth: number): n
   return (HANDLE_PRECISION_PX * frameWidth) / Math.max(1, displayWidth)
 }
 
-/** Four placed corners that cannot define a plane are not a calibration. */
+/** Cross product of two edges of a quad; its sign is the turn at `b`. */
+function turn(a: Point, b: Point, c: Point): number {
+  return (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x)
+}
+
+/**
+ * Four placed corners that cannot define a plane are not a calibration. A homography also exists
+ * for a concave or self-intersecting ordering, but its line at infinity crosses the rectangle and
+ * sends part of the cast to infinity, so the corners must also form a convex quad in order.
+ */
 export function isQuadUsable(corners: readonly Point[]): boolean {
-  return homographyFromPoints(rectangleCorners(1, 1), corners) !== null
+  if (corners.length !== 4) return false
+  if (homographyFromPoints(rectangleCorners(1, 1), corners) === null) return false
+  const turns = corners.map((_, index) => {
+    const a = corners[index]
+    const b = corners[(index + 1) % 4]
+    const c = corners[(index + 2) % 4]
+    if (!a || !b || !c) return 0
+    const value = turn(a, b, c)
+    return value > 0 ? 1 : value < 0 ? -1 : 0
+  })
+  const first = turns[0]
+  return first !== undefined && first !== 0 && turns.every((value) => value === first)
 }
 
 /**
