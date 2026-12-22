@@ -157,7 +157,10 @@ export class Room {
 
   /** Relay every frame, unread, to the room's other sockets — after the abuse guards. */
   async webSocketMessage(ws: WebSocket, message: ArrayBuffer | string): Promise<void> {
-    const bytes = typeof message === 'string' ? message.length : message.byteLength
+    const bytes =
+      typeof message === 'string'
+        ? new TextEncoder().encode(message).byteLength
+        : message.byteLength
     if (bytes > MAX_FRAME_BYTES) {
       ws.close(1009, 'frame too large')
       return
