@@ -5,11 +5,13 @@ import {
   IDENTITY,
   PDF_OPS,
   applyMatrix,
+  commandBounds,
   commandsFromBuffer,
   extractOutline,
   multiply,
   optionalContentIds,
-  type Matrix
+  type Matrix,
+  type PathCommand
 } from '../client/outline'
 
 const construct = (paintOp: number, coords: readonly number[]): unknown[] => [
@@ -187,6 +189,50 @@ test('a large filled triangle is not a background rectangle', () => {
   const paths = extractOutline(fn, args, IDENTITY, { pageWidthPx: 100, pageHeightPx: 100 })
   assert.equal(paths.length, 1)
   assert.equal(paths[0]?.paint, 'fill')
+})
+
+test('commandBounds uses the curve extrema, not the cubic control points', () => {
+  const bulge: PathCommand[] = [
+    { op: 'M', x: 10, y: 0 },
+    { op: 'C', x1: 10, y1: 50, x2: 90, y2: 50, x: 90, y: 0 }
+  ]
+  // The cubic peaks at 0.75 × 50 = 37.5 at t = 0.5; its control points reach 50.
+  assert.deepEqual(commandBounds(bulge), { minX: 10, minY: 0, maxX: 90, maxY: 37.5 })
+
+  // A sideways bulge where the x extremum is interior.
+  const sideways: PathCommand[] = [
+    { op: 'M', x: 0, y: 0 },
+    { op: 'C', x1: 100, y1: 0, x2: 100, y2: 100, x: 0, y: 100 }
+  ]
+  assert.deepEqual(commandBounds(sideways), { minX: 0, minY: 0, maxX: 75, maxY: 100 })
+})
+
+test('commandBounds uses the quadratic extremum, not its control point', () => {
+  const arch: PathCommand[] = [
+    { op: 'M', x: 0, y: 0 },
+    { op: 'Q', x1: 50, y1: 100, x: 100, y: 0 }
+  ]
+  assert.deepEqual(commandBounds(arch), { minX: 0, minY: 0, maxX: 100, maxY: 50 })
+
+  const sideways: PathCommand[] = [
+    { op: 'M', x: 0, y: 0 },
+    { op: 'Q', x1: 100, y1: 0, x: 0, y: 100 }
+  ]
+  assert.deepEqual(commandBounds(sideways), { minX: 0, minY: 0, maxX: 50, maxY: 100 })
+})
+
+test('commandBounds keeps endpoint-only extremes and straight segments unchanged', () => {
+  const rising: PathCommand[] = [
+    { op: 'M', x: 0, y: 0 },
+    { op: 'C', x1: 10, y1: 20, x2: 20, y2: 30, x: 30, y: 40 }
+  ]
+  assert.deepEqual(commandBounds(rising), { minX: 0, minY: 0, maxX: 30, maxY: 40 })
+
+  const line: PathCommand[] = [
+    { op: 'M', x: 10, y: 20 },
+    { op: 'L', x: 200, y: 90 }
+  ]
+  assert.deepEqual(commandBounds(line), { minX: 10, minY: 20, maxX: 200, maxY: 90 })
 })
 
 test('the pinned OPS codes match pdfjs-dist', async (t) => {
