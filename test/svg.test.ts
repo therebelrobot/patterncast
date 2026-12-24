@@ -60,6 +60,46 @@ test('physical units other than mm convert', () => {
   assert.ok(Math.abs(outline.heightMm - 25.4) < 1e-9)
 })
 
+test('a single physical dimension derives the other from the viewBox', () => {
+  const widthOnly = outlineSvg(
+    '<svg width="100mm" viewBox="0 0 100 50"><path d="M0 0 L100 50" /></svg>'
+  )
+  assert.equal(widthOnly.widthMm, 100)
+  assert.equal(widthOnly.heightMm, 50)
+  assert.equal(widthOnly.widthPx, 1600)
+  assert.equal(widthOnly.heightPx, 800)
+  assert.equal(widthOnly.unitless, false)
+  assert.deepEqual(widthOnly.paths[0]?.commands, [
+    { op: 'M', x: 0, y: 0 },
+    { op: 'L', x: 1600, y: 800 }
+  ])
+
+  const heightOnly = outlineSvg(
+    '<svg height="50mm" viewBox="0 0 100 50"><path d="M0 0 L100 50" /></svg>'
+  )
+  assert.equal(heightOnly.widthMm, 100)
+  assert.equal(heightOnly.heightMm, 50)
+  assert.equal(heightOnly.widthPx, 1600)
+  assert.equal(heightOnly.heightPx, 800)
+  assert.equal(heightOnly.unitless, false)
+  assert.deepEqual(heightOnly.paths[0]?.commands, [
+    { op: 'M', x: 0, y: 0 },
+    { op: 'L', x: 1600, y: 800 }
+  ])
+
+  // The declared side may be any physical unit; the derived side follows the same scale.
+  const inches = outlineSvg(
+    '<svg width="2in" viewBox="10 20 80 40"><path d="M10 20 L90 60" /></svg>'
+  )
+  assert.ok(Math.abs(inches.widthMm - 50.8) < 1e-9)
+  assert.ok(Math.abs(inches.heightMm - 25.4) < 1e-9)
+  assert.equal(inches.unitless, false)
+  assert.deepEqual(inches.paths[0]?.commands, [
+    { op: 'M', x: 0, y: 0 },
+    { op: 'L', x: 1600, y: 800 }
+  ])
+})
+
 test('nested group transforms apply in order and display:none is respected', () => {
   const svg = `${mm100}
     <g transform="translate(10,0) scale(2)">

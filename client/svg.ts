@@ -683,11 +683,38 @@ export function outlineSvg(text: string, options: SvgOpenOptions = {}): SvgOutli
   const width = svgLength(root.attrs['width'])
   const height = svgLength(root.attrs['height'])
   const box = viewBox(root.attrs['viewBox'])
-  const unitless = !width || !height || !width.physical || !height.physical
   const preserve = preserveAspectRatio(root.attrs['preserveAspectRatio'])
 
-  const widthAttrMm = width ? lengthToMm(width, dpi) : null
-  const heightAttrMm = height ? lengthToMm(height, dpi) : null
+  const declaredWidthMm = width ? lengthToMm(width, dpi) : null
+  const declaredHeightMm = height ? lengthToMm(height, dpi) : null
+  // One absolute side plus a viewBox gives both sides: the missing one follows the viewBox's
+  // aspect ratio, exactly like a replaced element with an intrinsic ratio in a browser.
+  const deriveHeight =
+    box !== null &&
+    height === null &&
+    width?.physical === true &&
+    declaredWidthMm !== null &&
+    declaredWidthMm > 0
+  const deriveWidth =
+    box !== null &&
+    !deriveHeight &&
+    width === null &&
+    height?.physical === true &&
+    declaredHeightMm !== null &&
+    declaredHeightMm > 0
+  const widthAttrMm =
+    declaredWidthMm ??
+    (deriveWidth && declaredHeightMm !== null && box
+      ? declaredHeightMm * (box.w / box.h)
+      : null)
+  const heightAttrMm =
+    declaredHeightMm ??
+    (deriveHeight && declaredWidthMm !== null && box
+      ? declaredWidthMm * (box.h / box.w)
+      : null)
+  const derivedDimension = deriveHeight || deriveWidth
+  const unitless =
+    !derivedDimension && (!width || !height || !width.physical || !height.physical)
   let widthMm: number
   let heightMm: number
   let widthPx: number
