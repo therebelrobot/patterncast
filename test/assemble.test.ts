@@ -256,3 +256,39 @@ test('clipping a page leaves a path that fits exactly as it was', () => {
   const clipped = clipToPage(paths, { left: 0, top: 0, right: 100, bottom: 100 })
   assert.deepEqual(clipped, paths)
 })
+
+test('a closed path crossing a page edge keeps its closing edge inside the page', () => {
+  const closed: ExtractedPath = {
+    paint: 'stroke',
+    commands: [
+      { op: 'M', x: 10, y: 10 },
+      { op: 'L', x: 200, y: 10 },
+      { op: 'L', x: 200, y: 90 },
+      { op: 'L', x: 10, y: 90 },
+      { op: 'Z' }
+    ]
+  }
+  const clipped = clipToPage([closed], { left: 0, top: 0, right: 100, bottom: 100 })
+  assert.deepEqual(clipped[0]?.commands, [
+    { op: 'M', x: 10, y: 10 },
+    { op: 'L', x: 100, y: 10 },
+    { op: 'M', x: 100, y: 90 },
+    { op: 'L', x: 10, y: 90 },
+    { op: 'L', x: 10, y: 10 }
+  ])
+})
+
+test('a closed path that fits inside the page keeps its Z', () => {
+  const closed: ExtractedPath = {
+    paint: 'stroke',
+    commands: [
+      { op: 'M', x: 10, y: 10 },
+      { op: 'L', x: 100, y: 10 },
+      { op: 'L', x: 100, y: 90 },
+      { op: 'L', x: 10, y: 90 },
+      { op: 'Z' }
+    ]
+  }
+  const clipped = clipToPage([closed], { left: 0, top: 0, right: 100, bottom: 100 })
+  assert.equal(clipped[0]?.commands.at(-1)?.op, 'Z')
+})
