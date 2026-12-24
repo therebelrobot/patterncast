@@ -153,6 +153,42 @@ test('a non-nominated pair is only used when nothing better succeeded', () => {
   assert.equal(transportOf(stats), 'direct')
 })
 
+test('the transport stat names the selected pair, not the first succeeded one', () => {
+  const stats = report([
+    ['pair-relay', { type: 'candidate-pair', state: 'succeeded', nominated: false, localCandidateId: 'l1', remoteCandidateId: 'r1' }],
+    ['pair-direct', { type: 'candidate-pair', state: 'succeeded', nominated: false, localCandidateId: 'l2', remoteCandidateId: 'r2' }],
+    ['l1', { type: 'local-candidate', candidateType: 'relay' }],
+    ['r1', { type: 'remote-candidate', candidateType: 'relay' }],
+    ['l2', { type: 'local-candidate', candidateType: 'host' }],
+    ['r2', { type: 'remote-candidate', candidateType: 'host' }],
+    ['t', { type: 'transport', selectedCandidatePairId: 'pair-direct' }]
+  ])
+  assert.equal(transportOf(stats), 'direct')
+})
+
+test('a selected pair with a relayed end is still relayed', () => {
+  const stats = report([
+    ['pair-direct', { type: 'candidate-pair', state: 'succeeded', nominated: false, localCandidateId: 'l1', remoteCandidateId: 'r1' }],
+    ['pair-relay', { type: 'candidate-pair', state: 'succeeded', nominated: false, localCandidateId: 'l2', remoteCandidateId: 'r2' }],
+    ['l1', { type: 'local-candidate', candidateType: 'host' }],
+    ['r1', { type: 'remote-candidate', candidateType: 'host' }],
+    ['l2', { type: 'local-candidate', candidateType: 'host' }],
+    ['r2', { type: 'remote-candidate', candidateType: 'relay' }],
+    ['t', { type: 'transport', selectedCandidatePairId: 'pair-relay' }]
+  ])
+  assert.equal(transportOf(stats), 'relay')
+})
+
+test('a stale selected-pair id falls back to the succeeded pair', () => {
+  const stats = report([
+    ['pair', { type: 'candidate-pair', state: 'succeeded', nominated: true, localCandidateId: 'l', remoteCandidateId: 'r' }],
+    ['l', { type: 'local-candidate', candidateType: 'host' }],
+    ['r', { type: 'remote-candidate', candidateType: 'host' }],
+    ['t', { type: 'transport', selectedCandidatePairId: 'pair-gone' }]
+  ])
+  assert.equal(transportOf(stats), 'direct')
+})
+
 test('with no pair yet, the path is unknown rather than guessed', () => {
   assert.equal(transportOf([]), 'unknown')
   assert.equal(transportOf(report([['t', { type: 'transport' }]])), 'unknown')
