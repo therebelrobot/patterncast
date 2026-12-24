@@ -315,7 +315,9 @@ export function ManualCalibration({
       {widthMm !== null && widthMm <= 0 && <p className="note error">The width must be positive.</p>}
       {heightMm !== null && heightMm <= 0 && <p className="note error">The height must be positive.</p>}
       {frame && width && height && !placed && (
-        <p className="note error">The four corners must form a rectangle, not a line.</p>
+        <p className="note error">
+          The four corners must form a rectangle in order — not a line or a crossed shape.
+        </p>
       )}
 
       <button type="button" className="primary manual-use" disabled={!usable} onClick={accept}>

@@ -89,6 +89,31 @@ test('a hand-placed quad is refused when it cannot define a plane', () => {
   assert.equal(isQuadUsable(line), false)
 })
 
+test('crossed or concave corner orders are refused rather than folding the cast', () => {
+  const crossed: NormalizedQuad = [
+    { x: 0.2, y: 0.2 },
+    { x: 0.8, y: 0.2 },
+    { x: 0.2, y: 0.8 },
+    { x: 0.8, y: 0.8 }
+  ]
+  const concave: NormalizedQuad = [
+    { x: 0.2, y: 0.2 },
+    { x: 0.8, y: 0.2 },
+    { x: 0.4, y: 0.4 },
+    { x: 0.2, y: 0.8 }
+  ]
+  assert.equal(isQuadUsable(frameCorners(crossed, 1000, 1000)), false)
+  assert.equal(isQuadUsable(frameCorners(concave, 1000, 1000)), false)
+
+  // A convex quad is still accepted in either winding.
+  assert.equal(
+    isQuadUsable(frameCorners(DEFAULT_CORNERS, 1000, 1000)),
+    true
+  )
+  const counterClockwise = [...DEFAULT_CORNERS].reverse() as unknown as NormalizedQuad
+  assert.equal(isQuadUsable(frameCorners(counterClockwise, 1000, 1000)), true)
+})
+
 test('the manual solve puts the measured rectangle in one millimetre space', () => {
   const corners: Point[] = [
     { x: 100, y: 80 },
