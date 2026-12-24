@@ -49,14 +49,18 @@ export function iceServersFrom(body: unknown): RTCIceServer[] {
   for (const entry of list) {
     if (!entry || typeof entry !== 'object') continue
     const { urls, username, credential } = entry as Record<string, unknown>
-    const validUrls =
-      typeof urls === 'string' ||
-      (Array.isArray(urls) && urls.length > 0 && urls.every((url) => typeof url === 'string'))
-    if (!validUrls) continue
+    // A blank URL is not a server. Passing one to RTCPeerConnection throws and would fail the
+    // pairing, so drop blank entries instead of letting a malformed reply break the fallback.
+    const raw = typeof urls === 'string' ? [urls] : Array.isArray(urls) ? urls : []
+    const cleaned = raw
+      .filter((url): url is string => typeof url === 'string' && url.trim().length > 0)
+      .map((url) => url.trim())
+    if (cleaned.length === 0) continue
+    const usable = typeof urls === 'string' ? (cleaned[0] ?? '') : cleaned
     if (typeof username === 'string' && typeof credential === 'string') {
-      servers.push({ urls: urls as string | string[], username, credential })
+      servers.push({ urls: usable, username, credential })
     } else {
-      servers.push({ urls: urls as string | string[] })
+      servers.push({ urls: usable })
     }
   }
   return servers
@@ -79,7 +83,9 @@ export async function fetchIceServers(
       `${signalUrl.replace(/\/+$/, '')}/turn?code=${encodeURIComponent(code)}`
     )
     if (!response.ok) return [...STUN_ONLY]
-    return iceServersFrom(await response.json())
+    const parsed = iceServersFrom(await response.json())
+    // A reply with no usable server is the same as no TURN: keep the STUN path the fallback needs.
+    return parsed.length > 0 ? parsed : [...STUN_ONLY]
   } catch {
     return [...STUN_ONLY]
   }
@@ -98,21 +104,35 @@ interface StatLike {
  * ICE nominates one candidate pair for the life of the connection: relayed if either end of that
  * pair is a TURN candidate, direct otherwise. Saying which one is in use is a statement of fact,
  * not a setting — "P2P for video, relay only when we must" is ICE's own behaviour.
+ *
+ * The `transport` stat's `selectedCandidatePairId` names that pair. It is the authoritative answer
+ * where present: `nominated` is not set by every browser, and a report can hold more than one
+ * succeeded pair (an ICE restart, for example), so the first succeeded pair is only a fallback.
  */
 export function transportOf(stats: Iterable<[string, StatLike]>): Transport {
   const byId = new Map<string, StatLike>()
   for (const [id, stat] of stats) byId.set(id, stat)
 
   let chosen: StatLike | undefined
-  for (const [, stat] of byId) {
-    if (stat.type !== 'candidate-pair') continue
-    const succeeded = stat.state === 'succeeded'
-    const nominated = stat.nominated === true
-    if (nominated && succeeded) {
-      chosen = stat
+  for (const stat of byId.values()) {
+    if (stat.type !== 'transport') continue
+    const id = stat.selectedCandidatePairId
+    if (typeof id === 'string' && byId.get(id)?.type === 'candidate-pair') {
+      chosen = byId.get(id)
       break
     }
-    if (succeeded && !chosen) chosen = stat
+  }
+  if (!chosen) {
+    for (const [, stat] of byId) {
+      if (stat.type !== 'candidate-pair') continue
+      const succeeded = stat.state === 'succeeded'
+      const nominated = stat.nominated === true
+      if (nominated && succeeded) {
+        chosen = stat
+        break
+      }
+      if (succeeded && !chosen) chosen = stat
+    }
   }
   if (!chosen) return 'unknown'
 

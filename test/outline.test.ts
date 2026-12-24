@@ -8,6 +8,7 @@ import {
   commandsFromBuffer,
   extractOutline,
   multiply,
+  optionalContentIds,
   type Matrix
 } from '../client/outline'
 
@@ -159,4 +160,54 @@ test('the pinned OPS codes match pdfjs-dist', async (t) => {
   for (const [name, value] of Object.entries(PDF_OPS)) {
     assert.equal(ops[name], value, `OPS.${name}`)
   }
+})
+
+test('paths inside an optional-content block carry that layer, and outside carry none', () => {
+  const fn = [
+    PDF_OPS.beginMarkedContentProps,
+    PDF_OPS.constructPath,
+    PDF_OPS.endMarkedContent,
+    PDF_OPS.constructPath
+  ]
+  const args = [
+    ['OC', { type: 'OCG', id: '6R' }],
+    construct(PDF_OPS.stroke, [DRAW_OP.moveTo, 0, 0, DRAW_OP.lineTo, 10, 0]),
+    [],
+    construct(PDF_OPS.stroke, [DRAW_OP.moveTo, 0, 0, DRAW_OP.lineTo, 20, 0])
+  ]
+  const paths = extractOutline(fn, args, IDENTITY)
+  assert.deepEqual(paths[0]?.oc, { type: 'OCG', id: '6R' })
+  assert.equal(paths[1]?.oc, undefined)
+})
+
+test('a nested marked-content block keeps the outer layer until it ends', () => {
+  const fn = [
+    PDF_OPS.beginMarkedContentProps,
+    PDF_OPS.beginMarkedContent,
+    PDF_OPS.endMarkedContent,
+    PDF_OPS.constructPath,
+    PDF_OPS.endMarkedContent,
+    PDF_OPS.constructPath
+  ]
+  const args = [
+    ['OC', { type: 'OCG', id: '6R' }],
+    ['Span', null],
+    [],
+    construct(PDF_OPS.stroke, [DRAW_OP.moveTo, 0, 0]),
+    [],
+    construct(PDF_OPS.stroke, [DRAW_OP.moveTo, 0, 0])
+  ]
+  const paths = extractOutline(fn, args, IDENTITY)
+  assert.deepEqual(paths[0]?.oc, { type: 'OCG', id: '6R' })
+  assert.equal(paths[1]?.oc, undefined)
+})
+
+test('optionalContentIds lists every group an OCG or OCMD membership depends on', () => {
+  assert.deepEqual(optionalContentIds({ type: 'OCG', id: '6R' }), ['6R'])
+  assert.deepEqual(optionalContentIds({ type: 'OCMD', ids: ['6R', '7R'] }), ['6R', '7R'])
+  assert.deepEqual(
+    optionalContentIds({ type: 'OCMD', expression: ['And', '6R', ['Or', '7R', '8R']] }),
+    ['6R', '7R', '8R']
+  )
+  assert.deepEqual(optionalContentIds({ type: 'OCMD', id: '9R' }), ['9R'])
 })

@@ -60,6 +60,43 @@ test('a 2 × 2 grid takes the overlap off each seam', () => {
   assert.equal(assembled.widthMm - 2 * 100 + 10, 0)
 })
 
+test('an overlap as wide as a seam edge is refused, not placed backwards', () => {
+  const pages = [page(100, 100, [line(10, 10, 90, 90)]), page(100, 100, [line(10, 10, 90, 90)])]
+
+  assert.throws(
+    () => assemblePages(pages, layout({ columns: 2, rows: 1, overlapMm: 100 })),
+    (error: unknown) =>
+      error instanceof Error && /too wide for a 100 mm page edge/.test(error.message)
+  )
+  // A unit mix-up: "10" typed as inches is 254 mm on a 100 mm page.
+  assert.throws(
+    () => assemblePages(pages, layout({ columns: 2, rows: 1, overlapMm: 254 })),
+    (error: unknown) => error instanceof Error && /too wide/.test(error.message)
+  )
+  // The same overlap down a column is measured against the height.
+  assert.throws(
+    () => assemblePages(pages, layout({ columns: 1, rows: 2, overlapMm: 100 })),
+    (error: unknown) => error instanceof Error && /too wide/.test(error.message)
+  )
+})
+
+test('a large overlap is harmless where there is no seam to take it from', () => {
+  const drawn = [line(10, 10, 90, 90)]
+  const single = assemblePages([page(100, 100, drawn)], { ...SINGLE_PAGE, overlapMm: 1000 })
+  assert.deepEqual(single.paths[0]?.commands, [
+    { op: 'M', x: 10, y: 10 },
+    { op: 'L', x: 90, y: 90 }
+  ])
+
+  // A grid with room for two but only one page placed has no seam either.
+  const oneOfTwo = assemblePages([page(100, 100, drawn)], layout({ columns: 2, rows: 1, overlapMm: 1000 }))
+  assert.equal(oneOfTwo.widthMm, 100)
+  assert.deepEqual(oneOfTwo.paths[0]?.commands, [
+    { op: 'M', x: 10, y: 10 },
+    { op: 'L', x: 90, y: 90 }
+  ])
+})
+
 test('row order fills across, column order fills down', () => {
   const pages = [
     page(100, 100, [line(50, 50, 50, 50)]),
@@ -260,4 +297,40 @@ test('a curve that ends outside does not merge the next re-entering run', () => 
   assert.ok(Math.abs(reentry.x - 100) < 1e-6)
   assert.ok(Math.abs(reentry.y - 560 / 13) < 1e-6)
   assert.deepEqual(commands[commands.length - 1], { op: 'L', x: 20, y: 80 })
+})
+
+test('a closed path crossing a page edge keeps its closing edge inside the page', () => {
+  const closed: ExtractedPath = {
+    paint: 'stroke',
+    commands: [
+      { op: 'M', x: 10, y: 10 },
+      { op: 'L', x: 200, y: 10 },
+      { op: 'L', x: 200, y: 90 },
+      { op: 'L', x: 10, y: 90 },
+      { op: 'Z' }
+    ]
+  }
+  const clipped = clipToPage([closed], { left: 0, top: 0, right: 100, bottom: 100 })
+  assert.deepEqual(clipped[0]?.commands, [
+    { op: 'M', x: 10, y: 10 },
+    { op: 'L', x: 100, y: 10 },
+    { op: 'M', x: 100, y: 90 },
+    { op: 'L', x: 10, y: 90 },
+    { op: 'L', x: 10, y: 10 }
+  ])
+})
+
+test('a closed path that fits inside the page keeps its Z', () => {
+  const closed: ExtractedPath = {
+    paint: 'stroke',
+    commands: [
+      { op: 'M', x: 10, y: 10 },
+      { op: 'L', x: 100, y: 10 },
+      { op: 'L', x: 100, y: 90 },
+      { op: 'L', x: 10, y: 90 },
+      { op: 'Z' }
+    ]
+  }
+  const clipped = clipToPage([closed], { left: 0, top: 0, right: 100, bottom: 100 })
+  assert.equal(clipped[0]?.commands.at(-1)?.op, 'Z')
 })

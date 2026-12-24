@@ -183,6 +183,56 @@ header p {
   color: var(--muted);
 }
 
+.tile-form .layer-list {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.tile-form .layer-row {
+  flex-direction: row;
+  align-items: center;
+  gap: 0.6rem;
+  min-height: 44px;
+  font-size: 0.95rem;
+  color: inherit;
+  cursor: pointer;
+}
+
+.tile-form .layer-row input[type='checkbox'] {
+  width: 1.25rem;
+  height: 1.25rem;
+  min-height: 0;
+  padding: 0;
+  accent-color: var(--ink);
+}
+
+.tile-form .layer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.tile-form .layer-actions button {
+  font: inherit;
+  min-height: 44px;
+  padding: 0.4rem 0.9rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.tile-form .layer-actions button:disabled {
+  opacity: 0.55;
+  cursor: progress;
+}
+
+.tile-form .layer-actions button:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
 .tile-form .primary {
   justify-self: start;
   font: inherit;
@@ -730,6 +780,87 @@ header p {
   font: inherit;
   font-size: 0.75rem;
   opacity: 0.7;
+}
+
+.line-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  margin-top: 0.6rem;
+  font-size: 0.85rem;
+}
+
+.line-controls button {
+  min-height: 2.75rem;
+  padding: 0.4rem 0.8rem;
+  font: inherit;
+  font-size: 0.85rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.line-controls button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.line-controls button[aria-pressed='true'] {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.line-controls button.link {
+  min-width: 0;
+}
+
+.line-controls kbd {
+  margin-left: 0.35rem;
+  font: inherit;
+  font-size: 0.75rem;
+  opacity: 0.7;
+}
+
+.line-controls label {
+  display: inline-flex;
+  gap: 0.35rem;
+  align-items: center;
+}
+
+.line-controls input {
+  width: 5rem;
+  min-height: 2.75rem;
+  padding: 0.4rem 0.5rem;
+  font: inherit;
+  font-size: 0.95rem;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  background: transparent;
+  color: inherit;
+}
+
+.line-controls output {
+  min-width: 2.5rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.line-list {
+  display: inline-flex;
+  gap: 0.25rem;
+}
+
+.line-list button {
+  min-width: 2.75rem;
+  padding: 0.4rem;
+}
+
+.line-note {
+  margin: 0.45rem 0 0;
+  color: var(--muted);
+  font-size: 0.8rem;
 }
 
 .resize-controls {
@@ -1344,6 +1475,7 @@ header p {
 .cast.immersive .accuracy,
 .cast.immersive .zoom-controls,
 .cast.immersive .pattern-controls,
+.cast.immersive .line-controls,
 .cast.immersive .cast-source {
   position: absolute;
   z-index: 5;
@@ -1397,6 +1529,24 @@ header p {
   color: #000000;
 }
 
+.cast.immersive .line-controls {
+  left: max(0.7rem, env(safe-area-inset-left));
+  right: max(0.7rem, env(safe-area-inset-right));
+  bottom: calc(max(0.7rem, env(safe-area-inset-bottom)) + 11.4rem);
+  justify-content: center;
+  padding: 0.3rem 0.5rem;
+}
+
+.cast.immersive .line-controls button {
+  border-color: rgba(255, 255, 255, 0.4);
+  color: #ffffff;
+}
+
+.cast.immersive .line-controls button[aria-pressed='true'] {
+  background: #ffffff;
+  color: #000000;
+}
+
 .cast.immersive .stage-status {
   bottom: calc(max(0.7rem, env(safe-area-inset-bottom)) + 3.4rem);
   left: 50%;
@@ -1433,6 +1583,7 @@ header p {
 .cast.immersive.idle .accuracy,
 .cast.immersive.idle .zoom-controls,
 .cast.immersive.idle .pattern-controls,
+.cast.immersive.idle .line-controls,
 .cast.immersive.idle .stage-status {
   opacity: 0;
   visibility: hidden;

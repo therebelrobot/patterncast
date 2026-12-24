@@ -97,6 +97,32 @@ test('a malformed ICE server is skipped, not passed to the browser', () => {
   assert.equal(STUN_ONLY.length, 1)
 })
 
+test('blank ICE urls are refused, but valid entries in the same list survive', () => {
+  assert.deepEqual(iceServersFrom({ iceServers: [{ urls: '' }, { urls: '   ' }] }), [])
+  assert.deepEqual(iceServersFrom({ iceServers: [{ urls: ['turn:x:3478', '', '  '] }] }), [
+    { urls: ['turn:x:3478'] }
+  ])
+  assert.deepEqual(
+    iceServersFrom({
+      iceServers: [{ urls: ['', 'turn:x:3478'], username: 'u', credential: 'c' }]
+    }),
+    [{ urls: ['turn:x:3478'], username: 'u', credential: 'c' }]
+  )
+  // A usable string is handed on unchanged.
+  assert.deepEqual(iceServersFrom({ iceServers: [{ urls: 'stun:s:3478' }] }), [
+    { urls: 'stun:s:3478' }
+  ])
+})
+
+test('a turn reply with no usable server still leaves STUN for the fallback', async () => {
+  for (const body of [{ iceServers: [] }, { iceServers: [{ urls: '' }] }]) {
+    const fetchImpl = (async () => Response.json(body)) as typeof fetch
+    assert.deepEqual(await fetchIceServers('https://signal.example', 'ABC', fetchImpl), [
+      ...STUN_ONLY
+    ])
+  }
+})
+
 test('a direct path is reported as direct', () => {
   const stats = report([
     ['pair', { type: 'candidate-pair', state: 'succeeded', nominated: true, localCandidateId: 'l', remoteCandidateId: 'r' }],
@@ -123,6 +149,42 @@ test('a non-nominated pair is only used when nothing better succeeded', () => {
     ['b', { type: 'candidate-pair', state: 'succeeded', nominated: false, localCandidateId: 'l', remoteCandidateId: 'r' }],
     ['l', { type: 'local-candidate', candidateType: 'host' }],
     ['r', { type: 'remote-candidate', candidateType: 'host' }]
+  ])
+  assert.equal(transportOf(stats), 'direct')
+})
+
+test('the transport stat names the selected pair, not the first succeeded one', () => {
+  const stats = report([
+    ['pair-relay', { type: 'candidate-pair', state: 'succeeded', nominated: false, localCandidateId: 'l1', remoteCandidateId: 'r1' }],
+    ['pair-direct', { type: 'candidate-pair', state: 'succeeded', nominated: false, localCandidateId: 'l2', remoteCandidateId: 'r2' }],
+    ['l1', { type: 'local-candidate', candidateType: 'relay' }],
+    ['r1', { type: 'remote-candidate', candidateType: 'relay' }],
+    ['l2', { type: 'local-candidate', candidateType: 'host' }],
+    ['r2', { type: 'remote-candidate', candidateType: 'host' }],
+    ['t', { type: 'transport', selectedCandidatePairId: 'pair-direct' }]
+  ])
+  assert.equal(transportOf(stats), 'direct')
+})
+
+test('a selected pair with a relayed end is still relayed', () => {
+  const stats = report([
+    ['pair-direct', { type: 'candidate-pair', state: 'succeeded', nominated: false, localCandidateId: 'l1', remoteCandidateId: 'r1' }],
+    ['pair-relay', { type: 'candidate-pair', state: 'succeeded', nominated: false, localCandidateId: 'l2', remoteCandidateId: 'r2' }],
+    ['l1', { type: 'local-candidate', candidateType: 'host' }],
+    ['r1', { type: 'remote-candidate', candidateType: 'host' }],
+    ['l2', { type: 'local-candidate', candidateType: 'host' }],
+    ['r2', { type: 'remote-candidate', candidateType: 'relay' }],
+    ['t', { type: 'transport', selectedCandidatePairId: 'pair-relay' }]
+  ])
+  assert.equal(transportOf(stats), 'relay')
+})
+
+test('a stale selected-pair id falls back to the succeeded pair', () => {
+  const stats = report([
+    ['pair', { type: 'candidate-pair', state: 'succeeded', nominated: true, localCandidateId: 'l', remoteCandidateId: 'r' }],
+    ['l', { type: 'local-candidate', candidateType: 'host' }],
+    ['r', { type: 'remote-candidate', candidateType: 'host' }],
+    ['t', { type: 'transport', selectedCandidatePairId: 'pair-gone' }]
   ])
   assert.equal(transportOf(stats), 'direct')
 })
