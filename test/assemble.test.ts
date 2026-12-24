@@ -257,6 +257,48 @@ test('clipping a page leaves a path that fits exactly as it was', () => {
   assert.deepEqual(clipped, paths)
 })
 
+test('a segment that re-enters the page starts its own clipped run', () => {
+  const path: ExtractedPath = {
+    paint: 'stroke',
+    commands: [
+      { op: 'M', x: 10, y: 20 },
+      { op: 'L', x: 150, y: 20 },
+      { op: 'L', x: 50, y: 50 }
+    ]
+  }
+  const clipped = clipToPage([path], { left: 0, top: 0, right: 100, bottom: 100 })
+  assert.deepEqual(clipped, [
+    {
+      paint: 'stroke',
+      commands: [
+        { op: 'M', x: 10, y: 20 },
+        { op: 'L', x: 100, y: 20 },
+        { op: 'M', x: 100, y: 35 },
+        { op: 'L', x: 50, y: 50 }
+      ]
+    }
+  ])
+})
+
+test('a curve that ends outside does not merge the next re-entering run', () => {
+  const path: ExtractedPath = {
+    paint: 'stroke',
+    commands: [
+      { op: 'M', x: 50, y: 50 },
+      { op: 'C', x1: 60, y1: 50, x2: 90, y2: 50, x: 150, y: 20 },
+      { op: 'L', x: 20, y: 80 }
+    ]
+  }
+  const commands = clipToPage([path], { left: 0, top: 0, right: 100, bottom: 100 })[0]?.commands ?? []
+  const moves = commands.filter((command) => command.op === 'M')
+  assert.equal(moves.length, 2)
+  const reentry = moves[1]
+  assert.ok(reentry && reentry.op === 'M')
+  assert.ok(Math.abs(reentry.x - 100) < 1e-6)
+  assert.ok(Math.abs(reentry.y - 560 / 13) < 1e-6)
+  assert.deepEqual(commands[commands.length - 1], { op: 'L', x: 20, y: 80 })
+})
+
 test('a closed path crossing a page edge keeps its closing edge inside the page', () => {
   const closed: ExtractedPath = {
     paint: 'stroke',
