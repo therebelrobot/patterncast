@@ -148,6 +148,47 @@ test('a full-page background rectangle is dropped', () => {
   assert.equal(extractOutline(fn, args, IDENTITY, { pageWidthPx: 400, pageHeightPx: 400 }).length, 1)
 })
 
+test('a large stroked rectangle is a pattern piece, not a background', () => {
+  const fn = [PDF_OPS.constructPath]
+  const args = [
+    construct(PDF_OPS.stroke, [
+      DRAW_OP.moveTo, 10, 10,
+      DRAW_OP.lineTo, 95, 10,
+      DRAW_OP.lineTo, 95, 95,
+      DRAW_OP.lineTo, 10, 95,
+      DRAW_OP.closePath
+    ])
+  ]
+  const paths = extractOutline(fn, args, IDENTITY, { pageWidthPx: 100, pageHeightPx: 100 })
+  assert.equal(paths.length, 1)
+  assert.equal(paths[0]?.paint, 'stroke')
+})
+
+test('a diagonal line spanning the page is not a background', () => {
+  const fn = [PDF_OPS.constructPath]
+  const args = [
+    construct(PDF_OPS.stroke, [DRAW_OP.moveTo, 5, 5, DRAW_OP.lineTo, 95, 95])
+  ]
+  const paths = extractOutline(fn, args, IDENTITY, { pageWidthPx: 100, pageHeightPx: 100 })
+  assert.equal(paths.length, 1)
+  assert.equal(paths[0]?.paint, 'stroke')
+})
+
+test('a large filled triangle is not a background rectangle', () => {
+  const fn = [PDF_OPS.constructPath]
+  const args = [
+    construct(PDF_OPS.fill, [
+      DRAW_OP.moveTo, 0, 0,
+      DRAW_OP.lineTo, 100, 0,
+      DRAW_OP.lineTo, 0, 100,
+      DRAW_OP.closePath
+    ])
+  ]
+  const paths = extractOutline(fn, args, IDENTITY, { pageWidthPx: 100, pageHeightPx: 100 })
+  assert.equal(paths.length, 1)
+  assert.equal(paths[0]?.paint, 'fill')
+})
+
 test('the pinned OPS codes match pdfjs-dist', async (t) => {
   let ops: Record<string, number>
   try {
