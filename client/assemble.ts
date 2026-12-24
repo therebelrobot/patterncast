@@ -77,6 +77,25 @@ export function assemblePages(pages: readonly PageOutline[], layout: Layout): Pa
   const overlap = Math.max(0, layout.overlapMm)
   const slots = pages.map((_, index) => slotOf(index, columns, rows, layout.order))
 
+  // A seam can only be taken out of an edge that actually borders another page. An overlap as wide
+  // as that edge would make the stride zero or negative, placing later pages before earlier ones —
+  // often a unit mix-up (a "10" meant as mm reads as ten inches in the default imperial mode).
+  const seamEdges: number[] = []
+  if (new Set(slots.map((slot) => slot.column)).size > 1) {
+    seamEdges.push(...pages.map((page) => page.widthMm))
+  }
+  if (new Set(slots.map((slot) => slot.row)).size > 1) {
+    seamEdges.push(...pages.map((page) => page.heightMm))
+  }
+  const smallestEdge = seamEdges.length > 0 ? Math.min(...seamEdges) : Infinity
+  if (overlap >= smallestEdge) {
+    const shown = (value: number): number => Number(value.toFixed(2))
+    throw new Error(
+      `An overlap of ${shown(overlap)} mm is too wide for a ${shown(smallestEdge)} mm page edge; ` +
+        'use a smaller seam.'
+    )
+  }
+
   // A column is as wide as its widest page, and a row as tall as its tallest: mixed paper sizes
   // then line up on the grid instead of skewing every page after them.
   const columnWidth: number[] = Array.from({ length: columns }, () => 0)
