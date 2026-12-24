@@ -166,13 +166,15 @@ function awaitingRoom(): boolean {
 }
 
 /**
- * The other device is gone. Once live, the cast simply ends; before that the pairing can no longer
- * finish, so fail it instead of leaving the person on a Compare or Waiting screen for a peer that
- * has already left. Terminal and not-yet-in-a-room statuses are left alone.
+ * The other device is gone. Once live, the cast ends and everything it was using is released: the
+ * camera stops, the peer link and room close, and no stream is left behind. Before that the pairing
+ * can no longer finish, so fail it instead of leaving the person on a Compare or Waiting screen for
+ * a peer that has already left. Terminal and not-yet-in-a-room statuses are left alone.
  */
 function peerLeft(liveMessage: string, pendingMessage: string): void {
   if (state.status === 'live') {
-    set({ status: 'ended', error: liveMessage })
+    teardown()
+    set({ status: 'ended', error: liveMessage, remote: null, local: null })
     return
   }
   if (state.status === 'waiting' || state.status === 'confirm' || state.status === 'connecting') {
