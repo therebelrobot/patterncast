@@ -254,6 +254,39 @@ test('a frame larger than the cap closes the sender', async (t) => {
   b.close()
 })
 
+test('the frame cap counts UTF-8 bytes, not code units, for text frames', async (t) => {
+  if (!mf) return t.skip('workerd is unavailable in this environment')
+
+  const room = await newRoom()
+  const a = await connect(mf, room.url)
+  const b = await connect(mf, room.url)
+  assert.ok(b)
+
+  const closed = nextClose(a).then((code) => `closed with ${code}`)
+  const relayed = nextMessage(b).then(() => 'relayed')
+  a.send('é'.repeat(40_000))
+  assert.equal(await Promise.race([closed, relayed]), 'closed with 1009')
+
+  b.close()
+})
+
+test('a multibyte text frame within the byte cap is relayed unchanged', async (t) => {
+  if (!mf) return t.skip('workerd is unavailable in this environment')
+
+  const room = await newRoom()
+  const a = await connect(mf, room.url)
+  const b = await connect(mf, room.url)
+  assert.ok(b)
+
+  const frame = 'é'.repeat(20_000)
+  const relayed = nextMessage(b)
+  a.send(frame)
+  assert.equal(await relayed, frame)
+
+  a.close()
+  b.close()
+})
+
 test('a message flood closes the sender', async (t) => {
   if (!mf) return t.skip('workerd is unavailable in this environment')
 
