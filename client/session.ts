@@ -243,7 +243,14 @@ function armExpiry(): void {
   expiryTimer = window.setTimeout(() => {
     if (state.status !== 'waiting') return
     teardown()
-    set({ status: 'ended', error: 'That code expired. Start a new one.' })
+    // The camera tracks are stopped above; clear the stream so Cast opens this device's own camera
+    // instead of keeping the dead rig stream, as a failed pairing or a pre-live peer-left does.
+    set({
+      status: 'ended',
+      error: 'That code expired. Start a new one.',
+      local: null,
+      remote: null
+    })
   }, TICKET_TTL_MS)
 }
 
