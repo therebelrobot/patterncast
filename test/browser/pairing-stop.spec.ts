@@ -1,15 +1,14 @@
-import { test, expect } from '@playwright/test'
+import { test, expect, type Page } from '@playwright/test'
 
 /**
  * Stop and Back must cancel a pairing that is still opening ([#121]).
  *
- * The fake camera holds the first `getUserMedia` call open until the test releases it, and the room
+ * The fake camera holds the rig's `getUserMedia` call open until the test releases it, and the room
  * WebSocket is mocked so a late connection would stay open instead of failing quickly. Pressing Stop
  * while the camera is still opening must release the late stream and never open the room.
  */
 
-const steps = (page: import('@playwright/test').Page) =>
-  page.getByRole('navigation', { name: 'Steps' })
+const steps = (page: Page) => page.getByRole('navigation', { name: 'Steps' })
 
 test('Stop while the camera is opening cancels it and never opens the room', async ({ page }) => {
   let sockets = 0
@@ -18,18 +17,27 @@ test('Stop while the camera is opening cancels it and never opens the room', asy
     ws.onMessage(() => undefined)
   })
 
-  await page.addInitScript(() => {
+  await page.goto('/app/')
+  await steps(page).getByRole('button', { name: 'Cast', exact: true }).click()
+  // Let Cast's own camera open before making the next call (the rig) wait.
+  await page.waitForFunction(() => {
+    const video = document.querySelector('video.camera')
+    return video instanceof HTMLVideoElement && video.videoWidth > 0 && video.readyState >= 2
+  })
+
+  await page.evaluate(() => {
     const state = window as unknown as {
       __cameraReady: boolean
       __releaseCamera?: () => void
-      __stream?: MediaStream
+      __streams: MediaStream[]
     }
     state.__cameraReady = false
+    state.__streams = []
     let delayed = false
     const original = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices)
     const patched = async (constraints: MediaStreamConstraints) => {
       const stream = await original(constraints)
-      state.__stream = stream
+      state.__streams.push(stream)
       if (!delayed) {
         delayed = true
         state.__cameraReady = true
@@ -46,14 +54,13 @@ test('Stop while the camera is opening cancels it and never opens the room', asy
     })
   })
 
-  await page.goto('/app/')
-  await steps(page).getByRole('button', { name: 'Pair', exact: true }).click()
+  await page.getByRole('button', { name: 'Source', exact: true }).click()
   await page.getByRole('button', { name: 'This device has the camera' }).click()
   await expect(page.getByText('Opening the camera and the room…')).toBeVisible()
   await page.waitForFunction(() => (window as unknown as { __cameraReady: boolean }).__cameraReady)
 
   await page.getByRole('button', { name: 'Stop' }).click()
-  await expect(page.getByRole('button', { name: 'This device has the camera' })).toBeVisible()
+  await expect(page.locator('.cast-source > span').first()).toHaveText('This device’s camera')
 
   await page.evaluate(() => {
     ;(window as unknown as { __releaseCamera?: () => void }).__releaseCamera?.()
@@ -61,14 +68,17 @@ test('Stop while the camera is opening cancels it and never opens the room', asy
   await page.waitForTimeout(400)
 
   const tracks = await page.evaluate(() =>
-    (window as unknown as { __stream?: MediaStream }).__stream?.getTracks().map((track) => track.readyState)
+    (window as unknown as { __streams: MediaStream[] }).__streams.map((stream) =>
+      stream.getTracks().map((track) => track.readyState)
+    )
   )
-  expect(tracks).toEqual(['ended'])
+  expect(tracks[0]).toEqual(['ended'])
+  expect(tracks.at(-1)).toEqual(['live'])
   expect(sockets).toBe(0)
-  await expect(page.getByRole('button', { name: 'This device has the camera' })).toBeVisible()
   await expect(page.getByText('Waiting for the handheld.')).toHaveCount(0)
 
   // The cancelled session left no state behind: a fresh start still works.
+  await page.getByRole('button', { name: 'Source', exact: true }).click()
   await page.getByRole('button', { name: 'This device has the camera' }).click()
   await expect(page.getByText('Waiting for the handheld.')).toBeVisible()
   expect(sockets).toBe(1)

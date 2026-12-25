@@ -10,7 +10,6 @@ import {
   joinWithTicket,
   rejectPeer,
   startRig,
-  stop as stopSession,
   useSession,
   type SessionState
 } from '../session'
@@ -28,18 +27,26 @@ import {
 export function PairScreen({
   ticket,
   onTicketUsed,
-  onOpenCast
+  handheldEntry,
+  onCancelHandheld,
+  onUseAlone,
+  onBackToEntry
 }: {
   readonly ticket: PairingTicket | null
   /** Called once a link has been acted on, so the app stops treating it as pending. */
   readonly onTicketUsed: () => void
-  /** Switch to the Cast tab, which is where the rig's picture lands. */
-  readonly onOpenCast: () => void
+  /** The source sheet chose "This device is in my hand"; show the code-entry form. */
+  readonly handheldEntry: boolean
+  /** Leave the code-entry form without starting a pairing (returns to the local cast). */
+  readonly onCancelHandheld: () => void
+  /** Stop the pairing cleanly and return to this device's own camera. */
+  readonly onUseAlone: () => void
+  /** Cancel a failed/unpaired handheld session and return to code entry. */
+  readonly onBackToEntry: () => void
 }) {
   const session = useSession()
   const [codeInput, setCodeInput] = useState('')
   const [copied, setCopied] = useState(false)
-  const [choosing, setChoosing] = useState<'none' | 'handheld'>('none')
   const [now, setNow] = useState(() => Date.now())
   const autoStarted = useRef<string | null>(null)
 
@@ -59,11 +66,6 @@ export function PairScreen({
     return () => window.clearInterval(id)
   }, [session.role, session.status])
 
-  // Leaving the handheld form behind once a role is live keeps the two panels unambiguous.
-  useEffect(() => {
-    if (session.role !== null) setChoosing('none')
-  }, [session.role])
-
   // A link pasted into an open tab changes only the fragment; the app reads it, and this screen
   // acts on it because `ticket` changed.
 
@@ -80,33 +82,9 @@ export function PairScreen({
 
   const remaining = session.expiresAt ? Math.max(0, session.expiresAt - now) : 0
 
-  // The way out of an outage: clear the failed pairing first, or the Cast tab would open a dead
-  // remote view instead of this device's own camera.
-  const useAlone = (): void => {
-    stopSession()
-    onOpenCast()
-  }
-
   return (
     <section className="pair">
-      {session.role === null && choosing === 'none' && (
-        <>
-          <p className="pair-lead">
-            Two devices: one holds the camera over the cloth, the other stays in your hand. Pick
-            what this device is.
-          </p>
-          <div className="pair-choice">
-            <button type="button" className="primary" onClick={() => void startRig()}>
-              This device has the camera
-            </button>
-            <button type="button" className="secondary" onClick={() => setChoosing('handheld')}>
-              This device is in my hand
-            </button>
-          </div>
-        </>
-      )}
-
-      {session.role === null && choosing === 'handheld' && (
+      {session.role === null && handheldEntry && (
         <>
           <HandheldForm
             code={codeInput}
@@ -117,11 +95,17 @@ export function PairScreen({
             Type the code the rig is showing to connect.
           </p>
           <div className="pair-actions">
-            <button type="button" className="link" onClick={() => setChoosing('none')}>
+            <button type="button" className="link" onClick={onCancelHandheld}>
               Back
             </button>
           </div>
         </>
+      )}
+
+      {session.role === null && !handheldEntry && (
+        <p className="pair-state idle" role="status">
+          Joining the rig…
+        </p>
       )}
 
       {session.role === 'rig' && (
@@ -129,7 +113,7 @@ export function PairScreen({
           session={session}
           remaining={remaining}
           copied={copied}
-          onUseAlone={useAlone}
+          onUseAlone={onUseAlone}
           onCopy={async () => {
             if (!session.link) return
             try {
@@ -148,8 +132,8 @@ export function PairScreen({
           session={session}
           code={codeInput}
           onChange={setCodeInput}
-          onOpenCast={onOpenCast}
-          onUseAlone={useAlone}
+          onUseAlone={onUseAlone}
+          onBack={onBackToEntry}
         />
       )}
     </section>
@@ -225,7 +209,7 @@ function RigPanel({
             New code
           </button>
         )}
-        <button type="button" className="link" onClick={() => stopSession()}>
+        <button type="button" className="link" onClick={onUseAlone}>
           Stop
         </button>
       </div>
@@ -245,14 +229,14 @@ function HandheldPanel({
   session,
   code,
   onChange,
-  onOpenCast,
-  onUseAlone
+  onUseAlone,
+  onBack
 }: {
   readonly session: SessionState
   readonly code: string
   readonly onChange: (code: string) => void
-  readonly onOpenCast: () => void
   readonly onUseAlone: () => void
+  readonly onBack: () => void
 }) {
   const unavailable = session.signalling === 'unavailable'
   // A failed typed code is worth retrying; an outage is not, so the form stays away.
@@ -299,10 +283,7 @@ function HandheldPanel({
 
       {session.status === 'live' && (
         <div className="pair-actions">
-          <button type="button" className="primary" onClick={onOpenCast}>
-            Show the rig’s view
-          </button>
-          <button type="button" className="link" onClick={() => stopSession()}>
+          <button type="button" className="link" onClick={onUseAlone}>
             Unpair
           </button>
         </div>
@@ -315,7 +296,7 @@ function HandheldPanel({
               Use this device alone
             </button>
           )}
-          <button type="button" className="link" onClick={() => stopSession()}>
+          <button type="button" className="link" onClick={onBack}>
             Back
           </button>
         </div>

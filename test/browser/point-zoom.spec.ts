@@ -88,7 +88,8 @@ async function openLiveCast(page: Page): Promise<void> {
 
   await page.goto('/app/')
   const steps = page.getByRole('navigation', { name: 'Steps' })
-  await steps.getByRole('button', { name: 'Pair', exact: true }).click()
+  await steps.getByRole('button', { name: 'Cast', exact: true }).click()
+  await page.getByRole('button', { name: 'Source', exact: true }).click()
   await page.getByRole('button', { name: 'This device is in my hand' }).click()
   await page.getByLabel('Pairing code from the rig').fill(generateCode())
   await page.getByRole('button', { name: 'Connect', exact: true }).click()

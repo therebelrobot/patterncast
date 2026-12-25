@@ -44,11 +44,12 @@ test('an expired rig ticket releases the stopped camera and Cast opens the local
   )
 
   await page.goto('/app/')
-  await steps(page).getByRole('button', { name: 'Pair', exact: true }).click()
+  await steps(page).getByRole('button', { name: 'Cast', exact: true }).click()
+  await page.getByRole('button', { name: 'Source', exact: true }).click()
   await page.getByRole('button', { name: 'This device has the camera' }).click()
-  await expect(page.getByRole('status')).toContainText('Waiting for the handheld')
+  await expect(page.locator('.pair-state')).toContainText('Waiting for the handheld')
 
-  await expect(page.getByRole('status')).toContainText('That code expired. Start a new one.')
+  await expect(page.locator('.pair-state')).toContainText('That code expired. Start a new one.')
   await expect(page.getByRole('button', { name: 'New code' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Stop', exact: true })).toBeVisible()
 
@@ -57,8 +58,9 @@ test('an expired rig ticket releases the stopped camera and Cast opens the local
       (stream) => stream.getVideoTracks().map((track) => track.readyState)
     )
   )
-  expect(acquired).toHaveLength(1)
-  expect(acquired[0]).toEqual(['ended'])
+  expect(acquired.length).toBeGreaterThanOrEqual(2)
+  expect(acquired.slice(0, -1).every((tracks) => tracks[0] === 'ended')).toBe(true)
+  expect(acquired.at(-1)).toEqual(['live'])
 
   await steps(page).getByRole('button', { name: 'Cast', exact: true }).click()
   await expect(page.locator('.cast-source > span').first()).toHaveText('This device’s camera')

@@ -84,7 +84,8 @@ test('candidates from the rig survive the fingerprint confirmation wait', async 
   )
 
   await page.goto('/app/')
-  await steps(page).getByRole('button', { name: 'Pair', exact: true }).click()
+  await steps(page).getByRole('button', { name: 'Cast', exact: true }).click()
+  await page.getByRole('button', { name: 'Source', exact: true }).click()
   await page.getByRole('button', { name: 'This device is in my hand' }).click()
   await page.getByLabel('Pairing code from the rig').fill(generateCode())
   await page.getByRole('button', { name: 'Connect', exact: true }).click()

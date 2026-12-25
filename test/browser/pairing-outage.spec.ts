@@ -27,7 +27,8 @@ const steps = (page: Page) => page.getByRole('navigation', { name: 'Steps' })
 
 async function openPair(page: Page): Promise<void> {
   await page.goto('/app/')
-  await steps(page).getByRole('button', { name: 'Pair', exact: true }).click()
+  await steps(page).getByRole('button', { name: 'Cast', exact: true }).click()
+  await page.getByRole('button', { name: 'Source', exact: true }).click()
 }
 
 async function joinAsHandheld(page: Page): Promise<void> {
@@ -41,7 +42,7 @@ test('an outage says so, and offers the local camera instead of the code', async
   await joinAsHandheld(page)
 
   // The health probe goes to the closed port too, so nothing answers: this is an outage.
-  await expect(page.getByRole('status')).toContainText(
+  await expect(page.locator('.pair-state')).toContainText(
     'The pairing server is unavailable right now. You can still use this device alone.'
   )
   // The code was never the problem, so the app must not ask for it again.
@@ -69,7 +70,7 @@ test('a healthy Worker means the room refused the code, and the retry stays', as
   await openPair(page)
   await joinAsHandheld(page)
 
-  await expect(page.getByRole('status')).toContainText(
+  await expect(page.locator('.pair-state')).toContainText(
     'Could not reach the pairing room. The code may have expired, or already be in use.'
   )
   // A refused code is the person's to fix, so it is offered again — and the outage exit is not.
@@ -82,7 +83,7 @@ test('the rig is offered the same way out, without a new code to fail again', as
   await openPair(page)
   await page.getByRole('button', { name: 'This device has the camera' }).click()
 
-  await expect(page.getByRole('status')).toContainText(
+  await expect(page.locator('.pair-state')).toContainText(
     'The pairing server is unavailable right now. You can still use this device alone.'
   )
   await expect(page.getByRole('button', { name: 'New code', exact: true })).toHaveCount(0)

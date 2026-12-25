@@ -27,7 +27,8 @@ test('a rig that leaves during fingerprint comparison ends the pairing', async (
   )
 
   await page.goto('/app/')
-  await steps(page).getByRole('button', { name: 'Pair', exact: true }).click()
+  await steps(page).getByRole('button', { name: 'Cast', exact: true }).click()
+  await page.getByRole('button', { name: 'Source', exact: true }).click()
   await page.getByRole('button', { name: 'This device is in my hand' }).click()
   await page.getByLabel('Pairing code from the rig').fill(generateCode())
   await page.getByRole('button', { name: 'Connect', exact: true }).click()
@@ -37,7 +38,7 @@ test('a rig that leaves during fingerprint comparison ends the pairing', async (
   // The rig is gone before the person could confirm, so the compare screen must close.
   await rigSockets[0]?.send(JSON.stringify({ type: 'peer-left' }))
   await expect(page.getByRole('button', { name: 'It matches' })).toHaveCount(0)
-  await expect(page.getByRole('status')).toContainText('The rig left')
+  await expect(page.locator('.pair-state')).toContainText('The rig left')
 })
 
 test('a handheld that leaves before the rig is live ends the rig pairing', async ({ page }) => {
@@ -51,10 +52,11 @@ test('a handheld that leaves before the rig is live ends the rig pairing', async
   )
 
   await page.goto('/app/')
-  await steps(page).getByRole('button', { name: 'Pair', exact: true }).click()
+  await steps(page).getByRole('button', { name: 'Cast', exact: true }).click()
+  await page.getByRole('button', { name: 'Source', exact: true }).click()
   await page.getByRole('button', { name: 'This device has the camera' }).click()
-  await expect(page.getByRole('status')).toContainText('Waiting for the handheld')
+  await expect(page.locator('.pair-state')).toContainText('Waiting for the handheld')
 
   await rigSockets[0]?.send(JSON.stringify({ type: 'peer-left' }))
-  await expect(page.getByRole('status')).toContainText('The handheld left before the cast was ready')
+  await expect(page.locator('.pair-state')).toContainText('The handheld left before the cast was ready')
 })
