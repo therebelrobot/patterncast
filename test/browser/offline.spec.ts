@@ -11,7 +11,7 @@ test('the built app boots offline after one visit and caches no pattern data', a
   context
 }) => {
   await page.goto('/app/')
-  await expect(page.getByText('Open a pattern PDF')).toBeVisible()
+  await expect(page.getByText('Start with your pattern.')).toBeVisible()
 
   await page.evaluate(async () => {
     await navigator.serviceWorker.register('/sw.js')
@@ -21,7 +21,7 @@ test('the built app boots offline after one visit and caches no pattern data', a
   // One controlled navigation puts the shell in the cache; without control, the first load is not
   // seen by the worker at all.
   await page.reload()
-  await expect(page.getByText('Open a pattern PDF')).toBeVisible()
+  await expect(page.getByText('Start with your pattern.')).toBeVisible()
   await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller))
 
   await page.waitForFunction(async () => {
@@ -34,7 +34,7 @@ test('the built app boots offline after one visit and caches no pattern data', a
 
   await context.setOffline(true)
   await page.reload()
-  await expect(page.getByText('Open a pattern PDF')).toBeVisible()
+  await expect(page.getByText('Start with your pattern.')).toBeVisible()
 
   const cachedUrls = await page.evaluate(async () => {
     const names = await caches.keys()

@@ -46,8 +46,8 @@ test('a four-page tiled pattern becomes one drawing', async ({ page }) => {
 
   await page.getByRole('button', { name: 'Assemble 4 pages' }).click()
 
-  const summary = page.locator('section.ingest p.note').filter({ hasText: 'Casting' })
-  await expect(summary).toContainText('pages 1–4 in 2 × 2')
+  const summary = page.locator('.pattern-summary')
+  await expect(summary).toContainText('4 pages · 2 × 2 grid')
   // Imperial is the default, so the assembled bounds read in inches.
   await expect(summary).toContainText(/\d+\.\d+ in × \d+\.\d+ in/)
   await expect(summary).toContainText(/\d+ lines/)
@@ -71,11 +71,11 @@ test('the arrangement can be corrected before casting', async ({ page }) => {
   // One column: the app lays the pages down instead of across.
   await page.getByLabel('Columns').fill('1')
   await expect(page.getByLabel('Rows')).toHaveValue('4')
-  await page.getByLabel('Fill').selectOption('column')
+  await page.getByLabel('Fill order').selectOption('column')
   await page.getByRole('button', { name: 'Assemble 4 pages' }).click()
 
-  const summary = page.locator('section.ingest p.note').filter({ hasText: 'Casting' })
-  await expect(summary).toContainText('pages 1–4 in 1 × 4')
+  const summary = page.locator('.pattern-summary')
+  await expect(summary).toContainText('4 pages · 1 × 4 grid')
 
   // Four A4 pages in a column are tall: the preview has to be taller than it is wide.
   const box = await page.locator('.sheet canvas').boundingBox()

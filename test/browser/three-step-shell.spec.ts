@@ -21,7 +21,7 @@ async function loadPattern(page: Page): Promise<void> {
     mimeType: 'image/svg+xml',
     buffer: Buffer.from(SHAPE_SVG)
   })
-  await expect(page.locator('section.ingest p.note').filter({ hasText: 'Casting' })).toBeVisible()
+  await expect(page.getByText('Pattern ready · true size known')).toBeVisible()
 }
 
 test('the shell shows three steps with done, active and upcoming states', async ({ page }) => {
