@@ -3,7 +3,6 @@ import { IngestScreen } from './screens/IngestScreen'
 import { InstallButton } from './components/InstallButton'
 import { CalibrationScreen } from './screens/CalibrationScreen'
 import { CameraScreen } from './screens/CameraScreen'
-import { PairScreen } from './screens/PairScreen'
 import { SOCIAL_LINKS } from './social'
 import { DEFAULT_UNITS, type UnitSystem } from './units'
 import { parsePairLink } from '../shared/ticket'
@@ -11,21 +10,20 @@ import type { PairingTicket } from '../shared/protocol'
 import type { Pattern } from './pattern'
 import { PRINTED_CALIBRATION, type Calibration } from './calibration'
 
-type Tab = 'pattern' | 'calibrate' | 'cast' | 'pair'
+type Step = 'pattern' | 'calibrate' | 'cast'
 
-const TABS: ReadonlyArray<{ id: Tab; label: string }> = [
+const STEPS: ReadonlyArray<{ id: Step; label: string }> = [
   { id: 'pattern', label: 'Pattern' },
   { id: 'calibrate', label: 'Calibrate' },
-  { id: 'cast', label: 'Cast' },
-  { id: 'pair', label: 'Pair' }
+  { id: 'cast', label: 'Cast' }
 ]
 
 export function App() {
-  // A pairing link arrives as `#/pair?code=…&fp=…`; the app opens straight onto the Pair step.
+  // A pairing link arrives as `#/pair?code=…&fp=…`; it joins straight away inside Cast.
   const [pending, setPending] = useState<PairingTicket | null>(() =>
     parsePairLink(window.location.href)
   )
-  const [tab, setTab] = useState<Tab>(pending ? 'pair' : 'pattern')
+  const [step, setStep] = useState<Step>(pending ? 'cast' : 'pattern')
   // Held here so the pattern survives a trip through the calibration and cast steps.
   const [pattern, setPattern] = useState<Pattern | null>(null)
   // The unit system is a property of the person, not of one tab: a ruler choice on Calibrate has
@@ -39,8 +37,8 @@ export function App() {
   const [immersive, setImmersive] = useState(false)
 
   useEffect(() => {
-    if (tab !== 'cast') setImmersive(false)
-  }, [tab])
+    if (step !== 'cast') setImmersive(false)
+  }, [step])
 
   const consumeTicket = (): void => {
     setPending(null)
@@ -55,11 +53,20 @@ export function App() {
       const next = parsePairLink(window.location.href)
       if (!next) return
       setPending(next)
-      setTab('pair')
+      setStep('cast')
     }
     window.addEventListener('hashchange', onHashChange)
     return () => window.removeEventListener('hashchange', onHashChange)
   }, [])
+
+  const patternReady = pattern !== null
+  const calibrateReady =
+    calibration.method === 'manual' || (patternReady && step === 'cast')
+  const completed: Record<Step, boolean> = {
+    pattern: patternReady,
+    calibrate: calibrateReady,
+    cast: false
+  }
 
   return (
     <main className={immersive ? 'shell immersive' : 'shell'}>
@@ -69,22 +76,30 @@ export function App() {
       </header>
 
       <nav className="tabs no-print" aria-label="Steps">
-        {TABS.map((item) => (
-          <button
-            key={item.id}
-            type="button"
-            aria-pressed={tab === item.id}
-            onClick={() => setTab(item.id)}
-          >
-            {item.label}
-          </button>
-        ))}
+        {STEPS.map((item, index) => {
+          const active = step === item.id
+          return (
+            <button
+              key={item.id}
+              type="button"
+              aria-pressed={active}
+              aria-current={active ? 'step' : undefined}
+              data-state={active ? 'active' : completed[item.id] ? 'done' : 'upcoming'}
+              onClick={() => setStep(item.id)}
+            >
+              <span className="step-mark" aria-hidden="true">
+                {completed[item.id] && !active ? '✓' : index + 1}
+              </span>
+              <span className="step-label">{item.label}</span>
+            </button>
+          )
+        })}
       </nav>
 
-      {tab === 'pattern' && (
+      {step === 'pattern' && (
         <IngestScreen pattern={pattern} unit={unit} onPattern={setPattern} />
       )}
-      {tab === 'calibrate' && (
+      {step === 'calibrate' && (
         <CalibrationScreen
           unit={unit}
           onUnitChange={setUnit}
@@ -92,21 +107,16 @@ export function App() {
           onCalibration={setCalibration}
         />
       )}
-      {tab === 'cast' && (
+      {step === 'cast' && (
         <CameraScreen
           pattern={pattern}
           unit={unit}
           calibration={calibration}
-          onPair={() => setTab('pair')}
-          immersive={immersive}
-          onImmersive={setImmersive}
-        />
-      )}
-      {tab === 'pair' && (
-        <PairScreen
           ticket={pending}
           onTicketUsed={consumeTicket}
-          onOpenCast={() => setTab('cast')}
+          onOpenPattern={() => setStep('pattern')}
+          immersive={immersive}
+          onImmersive={setImmersive}
         />
       )}
 
