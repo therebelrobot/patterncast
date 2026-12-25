@@ -97,7 +97,12 @@ export function App() {
       </nav>
 
       {step === 'pattern' && (
-        <IngestScreen pattern={pattern} unit={unit} onPattern={setPattern} />
+        <IngestScreen
+          pattern={pattern}
+          unit={unit}
+          onPattern={setPattern}
+          onContinue={() => setStep('calibrate')}
+        />
       )}
       {step === 'calibrate' && (
         <CalibrationScreen

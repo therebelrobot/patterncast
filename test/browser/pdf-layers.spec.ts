@@ -9,7 +9,7 @@ import { buildLayeredPatternPdf, buildSamplePatternPdf } from '../../scripts/sam
 async function pick(page: Page, name: string, bytes: Uint8Array): Promise<void> {
   await page.goto('/app/')
   await page.getByRole('button', { name: 'Pattern', exact: true }).click()
-  await expect(page.getByText('Open a pattern PDF or SVG')).toBeVisible()
+  await expect(page.getByText('Start with your pattern.')).toBeVisible()
   await page.locator('input[type="file"]').setInputFiles({
     name,
     mimeType: 'application/pdf',
@@ -18,13 +18,14 @@ async function pick(page: Page, name: string, bytes: Uint8Array): Promise<void> 
 }
 
 function summary(page: Page) {
-  return page.locator('section.ingest p.note').filter({ hasText: 'Casting' })
+  return page.locator('.pattern-summary')
 }
 
 test('a layered PDF lists its layers, casts the default ones, and toggles them', async ({ page }) => {
   await pick(page, 'layered.pdf', buildLayeredPatternPdf())
 
   await expect(summary(page)).toContainText('1 line')
+  await page.getByRole('button', { name: /^Layers/ }).click()
   const layerForm = page.locator('form.layer-form')
   await expect(layerForm).toBeVisible()
   await expect(layerForm.getByLabel('Size 40')).toBeChecked()

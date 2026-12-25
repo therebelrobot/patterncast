@@ -11,7 +11,7 @@ import { countPages, outlinePages, type PdfLayer } from '../pdf'
 import { outlineSvg, type SvgOutline } from '../svg'
 import { renderOutline } from '../renderOutline'
 import type { Pattern } from '../pattern'
-import { formatLength, parseLength, type UnitSystem } from '../units'
+import { INCH_MM, formatLength, parseLength, type UnitSystem } from '../units'
 
 /**
  * Open a pattern PDF, say how its pages tile, and assemble them into one drawing.
@@ -22,6 +22,7 @@ import { formatLength, parseLength, type UnitSystem } from '../units'
  * shown before anything is cast.
  *
  * Nothing is uploaded: the bytes are read here and the assembled outline is handed up to the cast.
+ * The empty and ready states follow the UX pass ([#139](https://github.com/therebelrobot/patterncast/issues/139)).
  */
 
 interface OpenedFile {
@@ -54,12 +55,14 @@ let lastLayerView: {
 export function IngestScreen({
   pattern,
   unit,
-  onPattern
+  onPattern,
+  onContinue
 }: {
   readonly pattern: Pattern | null
   /** The unit the person reads lengths in; the overlap is typed in it. */
   readonly unit: UnitSystem
-  readonly onPattern: (pattern: Pattern) => void
+  readonly onPattern: (pattern: Pattern | null) => void
+  readonly onContinue: () => void
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const [file, setFile] = useState<OpenedFile | null>(lastOpened)
@@ -74,6 +77,8 @@ export function IngestScreen({
   const [layerState, setLayerState] = useState<Record<string, boolean> | null>(
     () => lastLayerView?.state ?? null
   )
+  const [pagesOpen, setPagesOpen] = useState<boolean | null>(null)
+  const [layersOpen, setLayersOpen] = useState(false)
   const lastRunRef = useRef<{ target: OpenedFile; range: { from: number; to: number }; layout: Layout } | null>(
     null
   )
@@ -104,9 +109,12 @@ export function IngestScreen({
   async function read(picked: File): Promise<void> {
     setBusy('reading')
     setError(null)
+    setProgress(null)
     setSvgDpi('96')
     setLayers(null)
     setLayerState(null)
+    setPagesOpen(null)
+    setLayersOpen(false)
     lastLayerView = null
     lastRunRef.current = null
     try {
@@ -139,6 +147,9 @@ export function IngestScreen({
       setOverlap(overlapFor(unit))
       setOrder('row')
       setAlign('top')
+      // A new file replaces whatever was ready before it; a multi-page PDF becomes ready once
+      // the person has chosen its layout and assembled it.
+      onPattern(null)
 
       // One page is already a pattern: assembling it is a formality nobody should have to press.
       if (pageCount === 1) {
@@ -272,215 +283,414 @@ export function IngestScreen({
   }
 
   const pagesInRange = range.to - range.from + 1
-
-  return (
-    <section className="ingest">
-      <label className="drop">
-        <span>Open a pattern PDF or SVG</span>
-        <input
-          type="file"
-          accept=".pdf,.svg,application/pdf,image/svg+xml"
-          onChange={(event) => {
-            const picked = event.target.files?.[0]
-            event.target.value = ''
-            if (picked) void read(picked)
-          }}
-        />
-      </label>
-
-      {busy === 'reading' && <p className="note">Reading the pattern…</p>}
-
-      {file?.kind === 'svg' && file.svgUnitless && (
-        <form className="tile-form" onSubmit={(event) => event.preventDefault()}>
-          <fieldset>
-            <legend>Picture size</legend>
-            <div className="fields">
-              <label>
-                DPI
-                <input
-                  type="number"
-                  min={1}
-                  max={1200}
-                  value={svgDpi}
-                  onChange={(event) => changeDpi(event.target.value)}
-                />
-              </label>
-              <p className="hint">
-                This SVG has no physical units. Set the DPI it was drawn at to give the cast a true size.
-              </p>
-            </div>
-          </fieldset>
-        </form>
+  const pagesExpanded = pagesOpen ?? !pattern
+  const readyPages = pattern ? pattern.range.to - pattern.range.from + 1 : pagesInRange
+  const readyLayout = pattern?.layout ?? {
+    columns,
+    rows,
+    overlapMm: parseLength(overlap, unit) ?? DEFAULT_OVERLAP_MM
+  }
+  const fileSummary = (): string => {
+    if (!file) return ''
+    if (file.kind === 'svg') {
+      return file.svgUnitless ? `1 page · ${svgDpi} DPI` : '1 page'
+    }
+    if (readyPages <= 1) return '1 page'
+    return `${readyPages} pages · ${readyLayout.columns} × ${readyLayout.rows} grid · ${overlapLabel(readyLayout.overlapMm, unit)} overlap`
+  }
+  const pagesSummary = (): string => {
+    if (!file) return ''
+    if (file.kind === 'svg') {
+      return file.svgUnitless ? `1 page · ${svgDpi} DPI` : '1 page'
+    }
+    if (readyPages <= 1) return '1 page'
+    return `${readyPages} pages · ${readyLayout.columns} × ${readyLayout.rows} · ${overlapLabel(readyLayout.overlapMm, unit)}`
+  }
+  const layersOn = (layers ?? []).filter((layer) => layer.visible).length
+  const status = (
+    <>
+      {busy === 'reading' && (
+        <p className="note" role="status">
+          Reading the pattern…
+        </p>
       )}
-
-      {file?.kind === 'pdf' && layers && layers.length > 0 && (
-        <form className="tile-form layer-form" onSubmit={(event) => event.preventDefault()}>
-          <fieldset>
-            <legend>Layers</legend>
-            <div className="layer-list">
-              {layers.map((layer) => (
-                <label key={layer.id} className="layer-row">
-                  <input
-                    type="checkbox"
-                    checked={layer.visible}
-                    disabled={busy !== null}
-                    onChange={() => toggleLayer(layer.id)}
-                  />
-                  <span>{layer.name}</span>
-                </label>
-              ))}
-            </div>
-            <div className="layer-actions">
-              <button type="button" disabled={busy !== null} onClick={() => setAllLayers(true)}>
-                All on
-              </button>
-              <button type="button" disabled={busy !== null} onClick={() => setAllLayers(false)}>
-                All off
-              </button>
-            </div>
-            <p className="hint" role="status">
-              {layers.filter((layer) => layer.visible).length} of {layers.length} layer
-              {layers.length === 1 ? '' : 's'} on. Starts from the document&apos;s own visibility.
-            </p>
-          </fieldset>
-        </form>
-      )}
-
-      {file && file.pageCount > 1 && (
-        <form className="tile-form" onSubmit={submit}>
-          <fieldset>
-            <legend>Pages</legend>
-            <div className="fields">
-              <label>
-                From
-                <input
-                  type="number"
-                  min={1}
-                  max={file.pageCount}
-                  value={range.from}
-                  onChange={(event) =>
-                    setRange((current) => ({
-                      from: clamp(Number(event.target.value), 1, file.pageCount),
-                      to: Math.max(clamp(Number(event.target.value), 1, file.pageCount), current.to)
-                    }))
-                  }
-                />
-              </label>
-              <label>
-                To
-                <input
-                  type="number"
-                  min={1}
-                  max={file.pageCount}
-                  value={range.to}
-                  onChange={(event) =>
-                    setRange((current) => ({
-                      from: Math.min(current.from, clamp(Number(event.target.value), 1, file.pageCount)),
-                      to: clamp(Number(event.target.value), 1, file.pageCount)
-                    }))
-                  }
-                />
-              </label>
-              <p className="hint">
-                {file.pageCount} page{file.pageCount === 1 ? '' : 's'} in the file.
-              </p>
-            </div>
-          </fieldset>
-
-          <fieldset>
-            <legend>Arrangement</legend>
-            <div className="fields">
-              <label>
-                Columns
-                <input
-                  type="number"
-                  min={1}
-                  max={pagesInRange}
-                  value={columns}
-                  onChange={(event) => {
-                    const next = clamp(Number(event.target.value), 1, pagesInRange)
-                    setColumns(next)
-                    setRows(Math.ceil(pagesInRange / next))
-                  }}
-                />
-              </label>
-              <label>
-                Rows
-                <input
-                  type="number"
-                  min={1}
-                  max={pagesInRange}
-                  value={rows}
-                  onChange={(event) => {
-                    const next = clamp(Number(event.target.value), 1, pagesInRange)
-                    setRows(next)
-                    setColumns(Math.ceil(pagesInRange / next))
-                  }}
-                />
-              </label>
-              <label>
-                Fill
-                <select value={order} onChange={(event) => setOrder(event.target.value as PageOrder)}>
-                  <option value="row">Across, then down</option>
-                  <option value="column">Down, then across</option>
-                </select>
-              </label>
-              <label>
-                Align
-                <select value={align} onChange={(event) => setAlign(event.target.value as PageAlign)}>
-                  <option value="top">Top</option>
-                  <option value="centre">Centre</option>
-                </select>
-              </label>
-              <label>
-                Overlap
-                <span className="with-unit">
-                  <input
-                    value={overlap}
-                    inputMode="text"
-                    autoComplete="off"
-                    onChange={(event) => setOverlap(event.target.value)}
-                  />
-                  <span>{unit === 'metric' ? 'mm' : 'in'}</span>
-                </span>
-              </label>
-            </div>
-          </fieldset>
-
-          <button type="submit" className="primary" disabled={busy !== null}>
-            Assemble {pagesInRange} page{pagesInRange === 1 ? '' : 's'}
-          </button>
-        </form>
-      )}
-
       {progress && (
         <p className="note" role="status">
           Assembling {progress.done} of {progress.total} pages…
         </p>
       )}
+      {error && (
+        <p className="note error" role="alert">
+          {error}
+        </p>
+      )}
+    </>
+  )
+  const fileInput = (label: string) => (
+    <input
+      type="file"
+      aria-label={label}
+      accept=".pdf,.svg,application/pdf,image/svg+xml"
+      onChange={(event) => {
+        const picked = event.target.files?.[0]
+        event.target.value = ''
+        if (picked) void read(picked)
+      }}
+    />
+  )
 
-      {error && <p className="note error">{error}</p>}
-
-      {pattern && (
-        <>
-          <p className="note">
-            Casting <strong>{pattern.name}</strong> ·{' '}
-            {pattern.range.from === pattern.range.to
-              ? 'one page'
-              : `pages ${pattern.range.from}–${pattern.range.to} in ${pattern.layout.columns} × ${pattern.layout.rows}`}{' '}
-            ·{' '}
-            <span className="nowrap">
-              {formatLength(pattern.outline.widthMm, unit)} ×{' '}
-              {formatLength(pattern.outline.heightMm, unit)}
-            </span>{' '}
-            · {pattern.outline.paths.length} line
-            {pattern.outline.paths.length === 1 ? '' : 's'}. Go to <strong>Cast</strong> to put it on
-            the cloth.
+  return (
+    <section className="ingest">
+      {!file ? (
+        <div className="pattern-start">
+          <h2 className="pattern-start-title">Start with your pattern.</h2>
+          <p className="pattern-lede">
+            A PDF or SVG, read on this device. Nothing is uploaded, and nothing is stored.
           </p>
-          <div className="sheet">
-            <canvas ref={canvasRef} />
+
+          <label className="pattern-drop">
+              <span className="pattern-file-input">{fileInput('Choose file')}</span>
+            <span className="pattern-format-badge">PDF · SVG</span>
+            <svg
+              className="pattern-drop-art"
+              viewBox="0 0 220 110"
+              aria-hidden="true"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.5"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <path d="M42 92 L34 44 L54 30 L72 38 L92 26 L112 38 L130 30 L150 44 L142 92 L112 86 L72 86 Z" />
+              <path d="M72 38 L72 86" />
+              <path d="M92 28 L92 86" />
+              <path d="M150 44 C174 46 188 62 184 82 C180 98 164 102 148 96" />
+              <path d="M92 78 L92 44" />
+              <path d="M84 54 L92 44 L100 54" />
+            </svg>
+            <span className="pattern-drop-title">Open a pattern</span>
+            <span className="pattern-drop-hint">Tap to choose a file from this device</span>
+            <span className="pattern-choose" aria-hidden="true">
+              Choose file
+            </span>
+          </label>
+
+          {status}
+
+          <div className="pattern-how">
+            <p className="pattern-eyebrow">HOW IT WORKS</p>
+            <ol className="pattern-steps">
+              <li>
+                <span className="pattern-step-num" aria-hidden="true">
+                  1
+                </span>
+                <span className="pattern-step-text">
+                  <strong>Open a pattern</strong>
+                  <span>PDF or SVG · pages assemble on-device</span>
+                </span>
+              </li>
+              <li>
+                <span className="pattern-step-num" aria-hidden="true">
+                  2
+                </span>
+                <span className="pattern-step-text">
+                  <strong>Make 1:1 true</strong>
+                  <span>Print a sheet, or measure a rectangle</span>
+                </span>
+              </li>
+              <li>
+                <span className="pattern-step-num" aria-hidden="true">
+                  3
+                </span>
+                <span className="pattern-step-text">
+                  <strong>Cast it on cloth</strong>
+                  <span>Live camera + line-only overlay</span>
+                </span>
+              </li>
+            </ol>
           </div>
-        </>
+
+          <p className="pattern-private">Nothing leaves this device.</p>
+        </div>
+      ) : (
+        <div className="pattern-loaded">
+          <div className="pattern-summary">
+            <div className="pattern-file-row">
+              <span className="pattern-file-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
+                  <path d="M6 3h8l4 4v14H6z" />
+                  <path d="M14 3v4h4" />
+                </svg>
+              </span>
+              <span className="pattern-file-text">
+                <strong className="pattern-file-name">{file.name}</strong>
+                <span className="pattern-file-meta">{fileSummary()}</span>
+              </span>
+              <label className="pattern-replace">
+                <span className="pattern-file-input">{fileInput('Replace pattern')}</span>
+                Replace
+              </label>
+            </div>
+
+            {pattern && (
+              <>
+                <div className="pattern-preview">
+                  <div className="pattern-preview-labels">
+                    <span>PREVIEW</span>
+                    <span>TRUE SIZE</span>
+                  </div>
+                  <div className="sheet">
+                    <canvas ref={canvasRef} />
+                  </div>
+                  <div className="pattern-preview-foot">
+                    <span className="nowrap">
+                      {formatLength(pattern.outline.widthMm, unit)} ×{' '}
+                      {formatLength(pattern.outline.heightMm, unit)}
+                    </span>
+                    <span>
+                      {pattern.outline.paths.length} line
+                      {pattern.outline.paths.length === 1 ? '' : 's'} · {readyPages} page
+                      {readyPages === 1 ? '' : 's'}
+                    </span>
+                  </div>
+                </div>
+                <p className="pattern-ready">
+                  <span className="pattern-ready-check" aria-hidden="true">
+                    ✓
+                  </span>
+                  Pattern ready · true size known
+                </p>
+              </>
+            )}
+          </div>
+
+          {status}
+
+          <section className="pattern-disclosure">
+            <button
+              type="button"
+              className="pattern-disclosure-toggle"
+              aria-expanded={pagesExpanded}
+              aria-controls="pattern-pages-panel"
+              onClick={() => setPagesOpen(!pagesExpanded)}
+            >
+              <span className="pattern-disclosure-label">Pages &amp; layout</span>
+              <span className="pattern-disclosure-summary">{pagesSummary()}</span>
+              <span className="pattern-chevron" aria-hidden="true">
+                ›
+              </span>
+            </button>
+            {pagesExpanded && (
+              <div id="pattern-pages-panel" className="pattern-disclosure-panel">
+                {file.kind === 'svg' ? (
+                  file.svgUnitless ? (
+                    <form className="tile-form" onSubmit={(event) => event.preventDefault()}>
+                      <fieldset>
+                        <legend>Picture size</legend>
+                        <div className="fields">
+                          <label>
+                            DPI
+                            <input
+                              type="number"
+                              min={1}
+                              max={1200}
+                              value={svgDpi}
+                              onChange={(event) => changeDpi(event.target.value)}
+                            />
+                          </label>
+                          <p className="hint">
+                            This SVG has no physical units. Set the DPI it was drawn at to give the
+                            cast a true size.
+                          </p>
+                        </div>
+                      </fieldset>
+                    </form>
+                  ) : (
+                    <p className="hint">This SVG is already at true size.</p>
+                  )
+                ) : file.pageCount > 1 ? (
+                  <form className="tile-form" onSubmit={submit}>
+                    <fieldset>
+                      <legend>Pages</legend>
+                      <div className="fields">
+                        <label>
+                          From
+                          <input
+                            type="number"
+                            min={1}
+                            max={file.pageCount}
+                            value={range.from}
+                            onChange={(event) =>
+                              setRange((current) => ({
+                                from: clamp(Number(event.target.value), 1, file.pageCount),
+                                to: Math.max(clamp(Number(event.target.value), 1, file.pageCount), current.to)
+                              }))
+                            }
+                          />
+                        </label>
+                        <label>
+                          To
+                          <input
+                            type="number"
+                            min={1}
+                            max={file.pageCount}
+                            value={range.to}
+                            onChange={(event) =>
+                              setRange((current) => ({
+                                from: Math.min(current.from, clamp(Number(event.target.value), 1, file.pageCount)),
+                                to: clamp(Number(event.target.value), 1, file.pageCount)
+                              }))
+                            }
+                          />
+                        </label>
+                        <p className="hint">
+                          {file.pageCount} page{file.pageCount === 1 ? '' : 's'} in the file.
+                        </p>
+                      </div>
+                    </fieldset>
+
+                    <fieldset>
+                      <legend>Arrangement</legend>
+                      <div className="fields">
+                        <label>
+                          Columns
+                          <input
+                            type="number"
+                            min={1}
+                            max={pagesInRange}
+                            value={columns}
+                            onChange={(event) => {
+                              const next = clamp(Number(event.target.value), 1, pagesInRange)
+                              setColumns(next)
+                              setRows(Math.ceil(pagesInRange / next))
+                            }}
+                          />
+                        </label>
+                        <label>
+                          Rows
+                          <input
+                            type="number"
+                            min={1}
+                            max={pagesInRange}
+                            value={rows}
+                            onChange={(event) => {
+                              const next = clamp(Number(event.target.value), 1, pagesInRange)
+                              setRows(next)
+                              setColumns(Math.ceil(pagesInRange / next))
+                            }}
+                          />
+                        </label>
+                        <label>
+                          Fill order
+                          <select value={order} onChange={(event) => setOrder(event.target.value as PageOrder)}>
+                            <option value="row">Across, then down</option>
+                            <option value="column">Down, then across</option>
+                          </select>
+                        </label>
+                        <label>
+                          Align
+                          <select value={align} onChange={(event) => setAlign(event.target.value as PageAlign)}>
+                            <option value="top">Top</option>
+                            <option value="centre">Centre</option>
+                          </select>
+                        </label>
+                        <label>
+                          Overlap
+                          <span className="with-unit">
+                            <input
+                              value={overlap}
+                              inputMode="text"
+                              autoComplete="off"
+                              onChange={(event) => setOverlap(event.target.value)}
+                            />
+                            <span>{unit === 'metric' ? 'mm' : 'in'}</span>
+                          </span>
+                        </label>
+                      </div>
+                    </fieldset>
+
+                    <button type="submit" className="primary" disabled={busy !== null}>
+                      Assemble {pagesInRange} page{pagesInRange === 1 ? '' : 's'}
+                    </button>
+                  </form>
+                ) : (
+                  <p className="hint">One page — nothing to tile.</p>
+                )}
+              </div>
+            )}
+          </section>
+
+          {file.kind === 'pdf' && layers && layers.length > 0 && (
+            <section className="pattern-disclosure">
+              <button
+                type="button"
+                className="pattern-disclosure-toggle"
+                aria-expanded={layersOpen}
+                aria-controls="pattern-layers-panel"
+                onClick={() => setLayersOpen(!layersOpen)}
+              >
+                <span className="pattern-disclosure-label">Layers</span>
+                <span className="pattern-disclosure-summary">
+                  {layersOn} of {layers.length} on
+                </span>
+                <span className="pattern-chevron" aria-hidden="true">
+                  ›
+                </span>
+              </button>
+              {layersOpen && (
+                <div id="pattern-layers-panel" className="pattern-disclosure-panel">
+                  <form className="tile-form layer-form" onSubmit={(event) => event.preventDefault()}>
+                    <fieldset>
+                      <legend>Layer visibility</legend>
+                      <div className="layer-list">
+                        {layers.map((layer) => (
+                          <label key={layer.id} className="layer-row">
+                            <input
+                              type="checkbox"
+                              checked={layer.visible}
+                              disabled={busy !== null}
+                              onChange={() => toggleLayer(layer.id)}
+                            />
+                            <span>{layer.name}</span>
+                          </label>
+                        ))}
+                      </div>
+                      <div className="layer-actions">
+                        <button type="button" disabled={busy !== null} onClick={() => setAllLayers(true)}>
+                          All on
+                        </button>
+                        <button type="button" disabled={busy !== null} onClick={() => setAllLayers(false)}>
+                          All off
+                        </button>
+                      </div>
+                      <p className="hint" role="status">
+                        {layersOn} of {layers.length} layer
+                        {layers.length === 1 ? '' : 's'} on. Starts from the document&apos;s own
+                        visibility.
+                      </p>
+                    </fieldset>
+                  </form>
+                </div>
+              )}
+            </section>
+          )}
+
+          {pattern && (
+            <>
+              <p className="pattern-helper">
+                Open either section to adjust and re-preview before calibrating.
+              </p>
+              <button
+                type="button"
+                className="pattern-continue"
+                disabled={busy !== null}
+                onClick={onContinue}
+              >
+                Continue to calibrate →
+              </button>
+            </>
+          )}
+        </div>
       )}
     </section>
   )
@@ -494,6 +704,19 @@ function gridFor(count: number): { columns: number; rows: number } {  const colu
 /** The overlap a fresh form starts with, in the unit the person reads. Both are about 10 mm. */
 function overlapFor(unit: UnitSystem): string {
   return unit === 'metric' ? '10' : '3/8'
+}
+
+/** Keep common ruler fractions readable instead of rounding 3/8 in down to 0.37 in. */
+function overlapLabel(mm: number, unit: UnitSystem): string {
+  if (unit === 'metric') return formatLength(mm, unit)
+  const inches = mm / INCH_MM
+  for (const denominator of [2, 4, 8, 16]) {
+    const numerator = Math.round(inches * denominator)
+    if (Math.abs(inches - numerator / denominator) > 0.001) continue
+    if (numerator % denominator === 0) return `${numerator / denominator} in`
+    return `${numerator}/${denominator} in`
+  }
+  return formatLength(mm, unit)
 }
 
 function clamp(value: number, min: number, max: number): number {

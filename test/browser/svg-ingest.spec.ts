@@ -36,7 +36,7 @@ const SHAPE_UNITS_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="100mm" h
 async function pick(page: Page, name: string, svg: string): Promise<void> {
   await page.goto('/app/')
   await page.getByRole('button', { name: 'Pattern', exact: true }).click()
-  await expect(page.getByText('Open a pattern PDF or SVG')).toBeVisible()
+  await expect(page.getByText('Start with your pattern.')).toBeVisible()
   await page.locator('input[type="file"]').setInputFiles({
     name,
     mimeType: 'image/svg+xml',
@@ -45,7 +45,7 @@ async function pick(page: Page, name: string, svg: string): Promise<void> {
 }
 
 function summary(page: Page) {
-  return page.locator('section.ingest p.note').filter({ hasText: 'Casting' })
+  return page.locator('.pattern-summary')
 }
 
 test('an SVG with physical units opens at its true size', async ({ page }) => {
@@ -81,6 +81,7 @@ test('basic shapes with physical units are rendered, not dropped', async ({ page
 test('a unitless SVG can be sized by choosing a DPI', async ({ page }) => {
   await pick(page, 'unitless.svg', UNITLESS_SVG)
 
+  await page.getByRole('button', { name: /Pages & layout/ }).click()
   await expect(page.getByLabel('DPI')).toBeVisible()
   await expect(summary(page)).toContainText('1 in × 0.5 in')
 

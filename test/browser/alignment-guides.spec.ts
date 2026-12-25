@@ -36,7 +36,7 @@ async function openPattern(page: Page): Promise<void> {
     buffer: Buffer.from(buildTiledPatternPdf())
   })
   await page.getByRole('button', { name: 'Assemble 4 pages' }).click()
-  await expect(page.locator('section.ingest p.note').filter({ hasText: 'Casting' })).toBeVisible()
+  await expect(page.getByText('Pattern ready · true size known')).toBeVisible()
 }
 
 async function openCast(page: Page): Promise<void> {
