@@ -111,6 +111,41 @@ test('the wrong-side marks appear only when the piece is mirrored', () => {
   }
 })
 
+test('the border and wrong-side marks follow a curved piece, not its control points', () => {
+  const curved: ExtractedPath = {
+    paint: 'stroke',
+    commands: [
+      { op: 'M', x: 10, y: 0 },
+      { op: 'C', x1: 10, y1: 50, x2: 90, y2: 50, x: 90, y: 0 }
+    ]
+  }
+  const guides = buildGuides(
+    options({
+      border: true,
+      wrongSide: true,
+      mirrored: true,
+      widthPx: 100,
+      heightPx: 100,
+      mmPerPx: 1,
+      paths: [curved]
+    })
+  )
+  // The cubic peaks at 37.5, not at its control points' y = 50.
+  assert.deepEqual(guides.border, [
+    { op: 'M', x: 10, y: 0 },
+    { op: 'L', x: 90, y: 0 },
+    { op: 'L', x: 90, y: 37.5 },
+    { op: 'L', x: 10, y: 37.5 },
+    { op: 'Z' }
+  ])
+  for (const command of guides.wrongSide) {
+    if (command.op === 'M' || command.op === 'L') {
+      assert.ok(command.y <= 37.5, `${command.y} is below the drawn curve`)
+      assert.ok(command.y >= 0, `${command.y} is above the drawn curve`)
+    }
+  }
+})
+
 test('a path with no geometry frames nothing and marks nothing', () => {
   const guides = buildGuides(options({ border: true, wrongSide: true, mirrored: true, paths: [] }))
   assert.deepEqual(guides.border, [])

@@ -259,22 +259,89 @@ export function commandBounds(commands: readonly PathCommand[]): Bounds | null {
     if (x > maxX) maxX = x
     if (y > maxY) maxY = y
   }
+
+  const cubicRoots = (p0: number, p1: number, p2: number, p3: number): number[] => {
+    const a = -p0 + 3 * p1 - 3 * p2 + p3
+    const b = 2 * (p0 - 2 * p1 + p2)
+    const c = p1 - p0
+    const roots: number[] = []
+    if (Math.abs(a) < 1e-12) {
+      if (Math.abs(b) > 1e-12) {
+        const t = -c / b
+        if (t > 0 && t < 1) roots.push(t)
+      }
+      return roots
+    }
+    const discriminant = b * b - 4 * a * c
+    if (discriminant < 0) return roots
+    const square = Math.sqrt(discriminant)
+    for (const t of [(-b + square) / (2 * a), (-b - square) / (2 * a)]) {
+      if (t > 0 && t < 1) roots.push(t)
+    }
+    return roots
+  }
+
+  const quadRoots = (p0: number, p1: number, p2: number): number[] => {
+    const denominator = p0 - 2 * p1 + p2
+    if (Math.abs(denominator) < 1e-12) return []
+    const t = (p0 - p1) / denominator
+    return t > 0 && t < 1 ? [t] : []
+  }
+
+  const cubicAt = (p0: number, p1: number, p2: number, p3: number, t: number): number => {
+    const u = 1 - t
+    return u * u * u * p0 + 3 * u * u * t * p1 + 3 * u * t * t * p2 + t * t * t * p3
+  }
+
+  const quadAt = (p0: number, p1: number, p2: number, t: number): number => {
+    const u = 1 - t
+    return u * u * p0 + 2 * u * t * p1 + t * t * p2
+  }
+
+  let current: { x: number; y: number } | null = null
+  let start: { x: number; y: number } | null = null
+
   for (const c of commands) {
     switch (c.op) {
       case 'M':
+        add(c.x, c.y)
+        current = { x: c.x, y: c.y }
+        start = current
+        break
       case 'L':
         add(c.x, c.y)
+        current = { x: c.x, y: c.y }
         break
-      case 'C':
-        add(c.x1, c.y1)
-        add(c.x2, c.y2)
+      case 'C': {
+        const p0 = current ?? { x: 0, y: 0 }
+        add(p0.x, p0.y)
+        const roots = [
+          ...cubicRoots(p0.x, c.x1, c.x2, c.x),
+          ...cubicRoots(p0.y, c.y1, c.y2, c.y)
+        ]
+        for (const t of roots) {
+          add(
+            cubicAt(p0.x, c.x1, c.x2, c.x, t),
+            cubicAt(p0.y, c.y1, c.y2, c.y, t)
+          )
+        }
         add(c.x, c.y)
+        current = { x: c.x, y: c.y }
         break
-      case 'Q':
-        add(c.x1, c.y1)
+      }
+      case 'Q': {
+        const p0 = current ?? { x: 0, y: 0 }
+        add(p0.x, p0.y)
+        const roots = [...quadRoots(p0.x, c.x1, c.x), ...quadRoots(p0.y, c.y1, c.y)]
+        for (const t of roots) {
+          add(quadAt(p0.x, c.x1, c.x, t), quadAt(p0.y, c.y1, c.y, t))
+        }
         add(c.x, c.y)
+        current = { x: c.x, y: c.y }
         break
+      }
       case 'Z':
+        if (start) current = start
         break
     }
   }
