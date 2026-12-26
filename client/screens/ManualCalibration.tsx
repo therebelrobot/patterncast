@@ -17,6 +17,8 @@ import {
   manualCornerErrorPx,
   nudgeCorner,
   nextCorner,
+  sameCamera,
+  sameFrameShape,
   type ManualCalibration,
   type NormalizedQuad
 } from '../calibration'
@@ -60,6 +62,7 @@ export function ManualCalibration({
   const [frame, setFrame] = useState<{ width: number; height: number } | null>(() => null)
   const [deviceId, setDeviceId] = useState<string | undefined>(value?.deviceId)
   const [error, setError] = useState(false)
+  const [replacing, setReplacing] = useState(false)
 
   // The unit toggle lives on the parent screen and keeps this component mounted, so the fields
   // have to follow the change. Reformat them from the unit they were written in; remounting here
@@ -72,6 +75,10 @@ export function ManualCalibration({
     setWidth((typed) => convertLength(typed, from, unit))
     setHeight((typed) => convertLength(typed, from, unit))
   }, [unit])
+
+  useEffect(() => {
+    setReplacing(false)
+  }, [value])
 
   const videoRef = useRef<HTMLVideoElement>(null)
   const frameRef = useRef<HTMLDivElement>(null)
@@ -138,6 +145,9 @@ export function ManualCalibration({
           cornerErrorPx: manualCornerErrorPx(frame.width, displayWidth)
         })
       : null
+  const shapeChanged = value !== null && frame !== null && !sameFrameShape(value.frame, frame)
+  const lensChanged = value !== null && !sameCamera(value.deviceId, deviceId)
+  const cameraChanged = value !== null && !replacing && (shapeChanged || lensChanged)
 
   const place = (index: number, clientX: number, clientY: number): void => {
     const rect = frameRef.current?.getBoundingClientRect()
@@ -198,6 +208,13 @@ export function ManualCalibration({
     handlesRef.current[next]?.focus()
   }
 
+  const rePlace = (): void => {
+    setReplacing(true)
+    setCorners(DEFAULT_CORNERS)
+    setActive(0)
+    requestAnimationFrame(() => handlesRef.current[0]?.focus())
+  }
+
   const accept = (): void => {
     if (!usable || !frame || widthMm === null || heightMm === null) return
     onUse({
@@ -213,111 +230,143 @@ export function ManualCalibration({
 
   return (
     <div className="manual-calibration no-print">
-      <p className="note">
-        Measure a rectangle on the surface you will cut on — a cutting mat's grid, or a square you
-        tape down and measure — then drag the four corners onto its corners. Use the{' '}
-        <strong>same camera</strong> you will cast with. The first corner is where the pattern's
-        top-left lands.
-      </p>
+      {cameraChanged && (
+        <div className="calibration-card camera-changed" role="alert">
+          <p className="calibration-step">Camera changed</p>
+          <h3>Re-place the corners on this device</h3>
+          <p>
+            The camera or frame shape no longer matches the corners you placed. Place them again on
+            this device, or switch to Printed sheet to use a new sheet.
+          </p>
+          <div className="calibration-actions">
+            <button type="button" className="primary" onClick={rePlace}>
+              Re-place corners on this device
+            </button>
+          </div>
+        </div>
+      )}
 
-      <div className="manual-fields">
-        <label htmlFor="manual-width">
-          Rectangle width
-          <span className="manual-input">
-            <input
-              id="manual-width"
-              type="text"
-              inputMode="text"
-              autoComplete="off"
-              autoCapitalize="none"
-              spellCheck={false}
-              placeholder={unit === 'imperial' ? '18' : '450'}
-              value={width}
-              onChange={(event) => setWidth(event.target.value)}
-            />
-            <span aria-hidden="true">{unit === 'imperial' ? 'in' : 'mm'}</span>
-          </span>
-        </label>
-        <label htmlFor="manual-height">
-          Rectangle height
-          <span className="manual-input">
-            <input
-              id="manual-height"
-              type="text"
-              inputMode="text"
-              autoComplete="off"
-              autoCapitalize="none"
-              spellCheck={false}
-              placeholder={unit === 'imperial' ? '24' : '600'}
-              value={height}
-              onChange={(event) => setHeight(event.target.value)}
-            />
-            <span aria-hidden="true">{unit === 'imperial' ? 'in' : 'mm'}</span>
-          </span>
-        </label>
-      </div>
+      <section className="calibration-card">
+        <p className="calibration-step">Step 1 · Measure</p>
+        <h3>Your rectangle</h3>
+        <div className="manual-fields">
+          <label htmlFor="manual-width">
+            <span className="manual-field-label">Width</span>
+            <span className="manual-input">
+              <input
+                id="manual-width"
+                aria-label="Rectangle width"
+                type="text"
+                inputMode="text"
+                autoComplete="off"
+                autoCapitalize="none"
+                spellCheck={false}
+                placeholder={unit === 'imperial' ? '18' : '450'}
+                value={width}
+                onChange={(event) => setWidth(event.target.value)}
+              />
+              <span aria-hidden="true">{unit === 'imperial' ? 'in' : 'mm'}</span>
+            </span>
+          </label>
+          <label htmlFor="manual-height">
+            <span className="manual-field-label">Height</span>
+            <span className="manual-input">
+              <input
+                id="manual-height"
+                aria-label="Rectangle height"
+                type="text"
+                inputMode="text"
+                autoComplete="off"
+                autoCapitalize="none"
+                spellCheck={false}
+                placeholder={unit === 'imperial' ? '24' : '600'}
+                value={height}
+                onChange={(event) => setHeight(event.target.value)}
+              />
+              <span aria-hidden="true">{unit === 'imperial' ? 'in' : 'mm'}</span>
+            </span>
+          </label>
+        </div>
+      </section>
 
       {error ? (
         <p className="note error">No camera. This needs a secure (https) context.</p>
       ) : (
-        <div
-          className="manual-frame"
-          ref={frameRef}
-          style={frame ? { aspectRatio: `${frame.width} / ${frame.height}` } : undefined}
-        >
-          <video ref={videoRef} className="camera" autoPlay playsInline muted />
-          <svg className="manual-guides" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-            <polygon
-              points={corners.map((corner) => `${corner.x * 100},${corner.y * 100}`).join(' ')}
-            />
-          </svg>
-          {corners.map((corner, index) => (
-            <button
-              key={index}
-              ref={(node) => {
-                handlesRef.current[index] = node
-              }}
-              type="button"
-              className={`corner-handle${active === index ? ' active' : ''}`}
-              style={{ left: `${corner.x * 100}%`, top: `${corner.y * 100}%` }}
-              aria-label={`Corner ${index + 1}: ${CORNER_NAMES[index]}`}
-              aria-pressed={active === index}
-              onPointerDown={(event) => onPointerDown(index, event)}
-              onPointerMove={onPointerMove}
-              onPointerUp={endDrag}
-              onPointerCancel={endDrag}
-              onKeyDown={(event) => onKeyDown(index, event)}
-              onClick={() => setActive(index)}
-            >
-              {index + 1}
+        <section className="calibration-card">
+          <p className="calibration-step">Step 2 · Place corners</p>
+          <h3>Place the four corners</h3>
+          <p>Drag each numbered handle onto the matching corner, or nudge with the arrow keys.</p>
+          <div
+            className="manual-frame"
+            ref={frameRef}
+            style={frame ? { aspectRatio: `${frame.width} / ${frame.height}` } : undefined}
+          >
+            <video ref={videoRef} className="camera" autoPlay playsInline muted />
+            <span className="manual-live-badge">
+              <span aria-hidden="true">●</span> LIVE CAMERA
+            </span>
+            <svg className="manual-guides" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+              <polygon
+                points={corners.map((corner) => `${corner.x * 100},${corner.y * 100}`).join(' ')}
+              />
+            </svg>
+            {corners.map((corner, index) => (
+              <button
+                key={index}
+                ref={(node) => {
+                  handlesRef.current[index] = node
+                }}
+                type="button"
+                className={`corner-handle${active === index ? ' active' : ''}`}
+                style={{ left: `${corner.x * 100}%`, top: `${corner.y * 100}%` }}
+                aria-label={`Corner ${index + 1}: ${CORNER_NAMES[index]}`}
+                aria-pressed={active === index}
+                onPointerDown={(event) => onPointerDown(index, event)}
+                onPointerMove={onPointerMove}
+                onPointerUp={endDrag}
+                onPointerCancel={endDrag}
+                onKeyDown={(event) => onKeyDown(index, event)}
+                onClick={() => setActive(index)}
+              >
+                {index + 1}
+              </button>
+            ))}
+          </div>
+
+          <div className="manual-actions">
+            <p className="corner-status" role="status">
+              Corner {active + 1} of 4 · <strong>{CORNER_NAMES[active]}</strong> — drag it, or nudge
+              with the arrow keys ({NUDGE_PX} px, Shift for {NUDGE_LARGE_PX}).
+            </p>
+            <button type="button" className="link" onClick={focusNext}>
+              Next corner →
             </button>
-          ))}
-        </div>
-      )}
+          </div>
 
-      <div className="manual-actions">
-        <p className="corner-status" role="status">
-          Corner {active + 1} of 4: <strong>{CORNER_NAMES[active]}</strong> — drag it, or nudge with
-          the arrow keys ({NUDGE_PX} px, Shift for {NUDGE_LARGE_PX}).
-        </p>
-        <button type="button" className="link" onClick={focusNext}>
-          Next corner
-        </button>
-      </div>
-
-      {accuracy && (
-        <p className={`scale-result${accuracy.verdict === 'coarse' ? ' coarse' : ''}`} role="status">
-          Placed to about <strong>±{formatLength(accuracy.errorMm, unit)}</strong> at the first
-          corner
-          {accuracy.verdict === 'coarse' ? '. Too coarse to cut against — fill more of the frame.' : '.'}
-        </p>
-      )}
-      {widthMm !== null && widthMm <= 0 && <p className="note error">The width must be positive.</p>}
-      {heightMm !== null && heightMm <= 0 && <p className="note error">The height must be positive.</p>}
-      {frame && width && height && !placed && (
-        <p className="note error">
-          The four corners must form a rectangle in order — not a line or a crossed shape.
-        </p>
+          {accuracy && (
+            <p
+              className={`manual-accuracy scale-result${accuracy.verdict === 'coarse' ? ' coarse' : ''}`}
+              role="status"
+            >
+              Placed to about <strong>±{formatLength(accuracy.errorMm, unit)}</strong> at the first
+              corner
+              {accuracy.verdict === 'coarse'
+                ? '. Too coarse to cut against — fill more of the frame.'
+                : ' · fine to cut against.'}
+            </p>
+          )}
+          {widthMm !== null && widthMm <= 0 && (
+            <p className="note error">The width must be positive.</p>
+          )}
+          {heightMm !== null && heightMm <= 0 && (
+            <p className="note error">The height must be positive.</p>
+          )}
+          {frame && width && height && !placed && (
+            <p className="note error">
+              The four corners must form a rectangle in order — not a line or a crossed shape.
+            </p>
+          )}
+        </section>
       )}
 
       <button type="button" className="primary manual-use" disabled={!usable} onClick={accept}>
