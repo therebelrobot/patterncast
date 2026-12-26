@@ -2257,3 +2257,390 @@ header p {
 .pair-notice .pair-state {
   margin-top: 0;
 }
+
+/* --- calibrate UX pass (#140) ------------------------------------------- */
+
+.calibration-title {
+  margin: 0.5rem 0 0;
+  font-size: clamp(1.85rem, 7vw, 2.35rem);
+  line-height: 1.08;
+  letter-spacing: -0.02em;
+}
+
+.calibration-lede {
+  margin: 0.65rem 0 0;
+  max-width: 30rem;
+  color: var(--muted);
+  font-size: var(--text-base);
+  line-height: 1.42;
+}
+
+.paper-toggle button {
+  min-height: 44px;
+}
+
+.calibration-method {
+  display: flex;
+  width: 100%;
+  margin-top: 1.15rem;
+  background: color-mix(in srgb, var(--line) 45%, var(--paper));
+}
+
+.calibration-method button {
+  flex: 1;
+  padding: 0.4rem 0.6rem;
+  font-weight: 600;
+}
+
+.calibration-params {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.75rem;
+  margin-top: 1rem;
+}
+
+.calibration-params-single {
+  grid-template-columns: 1fr;
+}
+
+.calibration-param {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  min-width: 0;
+}
+
+.calibration-param-label {
+  color: var(--muted);
+  font-size: 0.62rem;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.calibration-param .paper-toggle {
+  display: flex;
+  width: 100%;
+  border-radius: 0.7rem;
+}
+
+.calibration-param .paper-toggle button {
+  flex: 1;
+  min-width: 0;
+  padding: 0.45rem 0.35rem;
+  font-size: 0.85rem;
+}
+
+.calibration .primary,
+.calibration .secondary {
+  font: inherit;
+  min-height: 44px;
+  padding: 0.5rem 1.2rem;
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.calibration .primary {
+  border: 1px solid var(--ink);
+  background: var(--ink);
+  color: var(--paper);
+  font-weight: 600;
+}
+
+.calibration .primary:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.calibration .secondary {
+  border: 1px solid var(--line);
+  background: transparent;
+  color: inherit;
+}
+
+.calibration .primary:focus-visible,
+.calibration .secondary:focus-visible,
+.calibration-param .paper-toggle button:focus-visible,
+.calibration-method button:focus-visible,
+.corner-handle:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.calibration-card {
+  margin-top: 1rem;
+  padding: 1rem;
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  background: color-mix(in srgb, var(--line) 16%, var(--paper));
+}
+
+.calibration-card h3 {
+  margin: 0;
+  font-size: 1.15rem;
+  letter-spacing: -0.01em;
+}
+
+.calibration-card p {
+  margin: 0.35rem 0 0;
+  color: var(--muted);
+  font-size: 0.86rem;
+  line-height: 1.45;
+}
+
+.calibration-card p strong {
+  color: var(--ink);
+}
+
+.calibration-step {
+  margin: 0 0 0.45rem !important;
+  color: #be123c !important;
+  font-size: 0.64rem !important;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.calibration-card-head {
+  display: flex;
+  gap: 1rem;
+  align-items: flex-start;
+  justify-content: space-between;
+}
+
+.mini-sheet {
+  width: 44px;
+  height: 56px;
+  flex: 0 0 auto;
+  color: var(--muted);
+}
+
+.calibration-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+  margin-top: 0.85rem;
+}
+
+.calibration-card.verify {
+  gap: 0;
+  padding: 1rem;
+  border-radius: 1rem;
+}
+
+.calibration-card .measured {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem 0.55rem;
+  width: 100%;
+  margin-top: 0.75rem;
+}
+
+.calibration-card .measured input {
+  flex: 1 1 5.5rem;
+  min-width: 0;
+  min-height: 44px;
+  font-size: 1.05rem;
+  padding: 0.35rem 0.6rem;
+  border-radius: 0.7rem;
+}
+
+.calibration-true {
+  display: inline-flex;
+  align-items: center;
+  min-height: 1.9rem;
+  padding: 0.2rem 0.65rem;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--line) 60%, var(--paper));
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.calibration-card .scale-result {
+  margin-top: 0.65rem;
+}
+
+.calibration-ready {
+  display: flex;
+  gap: 0.65rem;
+  align-items: center;
+  margin-top: 1rem;
+  padding: 0.9rem 1rem;
+  border: 1px solid var(--ink);
+  border-radius: 0.9rem;
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.calibration-ready.scale-result {
+  font-size: inherit;
+}
+
+.calibration-ready.neutral {
+  border-color: var(--line);
+  background: color-mix(in srgb, var(--line) 40%, var(--paper));
+  color: var(--ink);
+}
+
+.calibration-ready.attention {
+  border-color: #be123c;
+  background: color-mix(in srgb, #be123c 10%, var(--paper));
+  color: var(--ink);
+}
+
+.calibration-ready-check {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.55rem;
+  height: 1.55rem;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: var(--paper);
+  color: var(--ink);
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.calibration-ready.attention .calibration-ready-check {
+  background: #be123c;
+  color: #ffffff;
+}
+
+.calibration-ready-text {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  min-width: 0;
+}
+
+.calibration-ready-text strong {
+  font-size: 0.95rem;
+}
+
+.calibration-ready-text span {
+  font-size: 0.8rem;
+  line-height: 1.35;
+  opacity: 0.8;
+}
+
+.calibration-continue {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  margin-top: 1rem;
+  padding: 0.75rem 1.2rem;
+  font-size: 1rem;
+}
+
+.calibration .sheet-scroll {
+  display: none;
+  margin-top: 1rem;
+}
+
+@media print {
+  .calibration .sheet-scroll {
+    display: block;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: #ffffff;
+    overflow: visible;
+  }
+}
+
+.manual-calibration {
+  gap: 0.85rem;
+  margin-top: 1rem;
+}
+
+.manual-fields {
+  margin-top: 0.75rem;
+}
+
+.manual-field-label {
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.manual-input input {
+  min-height: 44px;
+  font-size: 1.05rem;
+  border-radius: 0.7rem;
+}
+
+.manual-frame {
+  margin-top: 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 0.85rem;
+  background: #111111;
+  overflow: hidden;
+}
+
+.manual-frame .camera {
+  border-radius: 0;
+}
+
+.manual-live-badge {
+  position: absolute;
+  top: 0.6rem;
+  left: 0.6rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.2rem 0.55rem;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.68);
+  color: #ffffff;
+  font-size: 0.6rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  pointer-events: none;
+}
+
+.manual-live-badge span {
+  color: #ff2d55;
+}
+
+.manual-actions {
+  margin-top: 0.65rem;
+}
+
+.manual-actions .link {
+  color: #be123c;
+  font-weight: 600;
+  min-height: 44px;
+}
+
+.manual-accuracy {
+  margin-top: 0.65rem !important;
+  padding: 0.55rem 0.75rem;
+  border-radius: 0.7rem;
+  background: color-mix(in srgb, var(--line) 40%, var(--paper));
+  color: var(--ink) !important;
+  font-size: 0.82rem !important;
+}
+
+.manual-use {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 44px;
+  padding: 0.75rem 1.2rem;
+  border-radius: 999px;
+  font-weight: 600;
+}
+
+.camera-changed {
+  border-color: #be123c;
+  background: color-mix(in srgb, #be123c 8%, var(--paper));
+}
+
+.camera-changed .calibration-step {
+  margin-bottom: 0.2rem !important;
+}

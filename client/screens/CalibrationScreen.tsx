@@ -20,6 +20,33 @@ import {
   type UnitSystem
 } from '../units'
 
+function ReadyCard({
+  tone,
+  title,
+  detail,
+  className = ''
+}: {
+  readonly tone: 'ready' | 'neutral' | 'attention'
+  readonly title: string
+  readonly detail: string
+  readonly className?: string
+}) {
+  return (
+    <div
+      className={`calibration-ready ${tone}${className ? ` ${className}` : ''}`}
+      role="status"
+    >
+      <span className="calibration-ready-check" aria-hidden="true">
+        {tone === 'attention' ? '!' : tone === 'neutral' ? '·' : '✓'}
+      </span>
+      <span className="calibration-ready-text">
+        <strong>{title}</strong>
+        <span>{detail}</span>
+      </span>
+    </div>
+  )
+}
+
 /**
  * Print a calibration sheet at true size — and check that it really is.
  *
@@ -41,13 +68,15 @@ export function CalibrationScreen({
   unit,
   onUnitChange,
   calibration,
-  onCalibration
+  onCalibration,
+  onContinue
 }: {
   readonly unit: UnitSystem
   readonly onUnitChange: (unit: UnitSystem) => void
   /** The calibration the cast will use; the printed sheet remains the default. */
   readonly calibration: Calibration
   readonly onCalibration: (next: Calibration) => void
+  readonly onContinue: () => void
 }) {
   const [paper, setPaper] = useState<PaperId>(DEFAULT_PAPER)
   const [measured, setMeasured] = useState('')
@@ -74,6 +103,11 @@ export function CalibrationScreen({
   const printerPercent = printer ? (printer.factor / correction) * 100 : null
   // What the sheet has to be drawn at so the next print lands at 1:1.
   const suggested = printer ? clampCorrection(correction / printer.factor) : null
+  const paperName = PAPER_SIZES[paper].name
+  const compensated = correction !== 1
+  const verified =
+    !compensated && printer !== null && Math.abs(printer.factor - 1) < 0.002
+  const offScale = !compensated && printer !== null && !verified
 
   function compensate(): void {
     if (suggested === null) return
@@ -91,10 +125,70 @@ export function CalibrationScreen({
     URL.revokeObjectURL(url)
   }
 
+  const unitToggle = (
+    <div className="calibration-param">
+      <span className="calibration-param-label">Ruler units</span>
+      <div className="paper-toggle" role="group" aria-label="Ruler units">
+        {UNIT_SYSTEMS.map((id) => (
+          <button
+            key={id}
+            type="button"
+            aria-pressed={unit === id}
+            onClick={() => {
+              // The sheet's ruler changes with the unit (6 in against 100 mm), so a measurement
+              // typed against the old ruler says nothing about the new one. Drop it rather than
+              // let the new parser read the same digits against a different nominal length.
+              if (id !== unit) setMeasured('')
+              onUnitChange(id)
+            }}
+          >
+            {UNIT_LABELS[id]}
+          </button>
+        ))}
+      </div>
+    </div>
+  )
+
+  const manualActive = calibration.method === 'manual'
+  const printedReadiness = compensated ? (
+    <ReadyCard
+      tone="ready"
+      title="Calibration ready"
+      detail={`Compensated ×${correction.toFixed(3)}. Print again and re-measure — the ruler should read ${rulerLabel}.`}
+    />
+  ) : verified ? (
+    <ReadyCard
+      tone="ready"
+      title="Calibration ready"
+      detail={`Verified at true size · ${rulerLabel} ruler · ${paperName}.`}
+    />
+  ) : offScale && printerPercent !== null ? (
+    <ReadyCard
+      tone="attention"
+      title="Printer not at true size"
+      detail={`Printer prints at ${printerPercent.toFixed(1)}% — compensate to make the next sheet true size.`}
+    />
+  ) : (
+    <ReadyCard
+      tone="neutral"
+      title="Printed sheet ready"
+      detail={`Not yet checked with a ruler · ${rulerLabel} ruler · ${paperName}.`}
+    />
+  )
+
   return (
     <section className="calibration">
-      <div className="controls no-print">
-        <div className="paper-toggle" role="group" aria-label="Calibration method">
+      <div className="no-print">
+        <h2 className="calibration-title">
+          {mode === 'manual' ? 'No printer? Use what’s on the table.' : 'Make 1:1 true.'}
+        </h2>
+        <p className="calibration-lede">
+          {mode === 'manual'
+            ? 'Measure a rectangle on the surface you’ll cut on — a cutting mat grid, or tape.'
+            : 'Give the camera one known length.'}
+        </p>
+
+        <div className="paper-toggle calibration-method" role="group" aria-label="Calibration method">
           <button
             type="button"
             aria-pressed={mode === 'printed'}
@@ -109,126 +203,151 @@ export function CalibrationScreen({
             No printer
           </button>
         </div>
-        <div className="paper-toggle" role="group" aria-label="Ruler units">
-          {UNIT_SYSTEMS.map((id) => (
-            <button
-              key={id}
-              type="button"
-              aria-pressed={unit === id}
-              onClick={() => {
-                // The sheet's ruler changes with the unit (6 in against 100 mm), so a measurement
-                // typed against the old ruler says nothing about the new one. Drop it rather than
-                // let the new parser read the same digits against a different nominal length.
-                if (id !== unit) setMeasured('')
-                onUnitChange(id)
-              }}
-            >
-              {UNIT_LABELS[id]}
-            </button>
-          ))}
-        </div>
       </div>
 
-      {calibration.method === 'manual' && (
-        <p className="scale-result" role="status">
-          Manual calibration is active: {formatLength(calibration.widthMm, unit)} ×{' '}
-          {formatLength(calibration.heightMm, unit)} from four placed corners. It lasts for this
-          session only. Choose <strong>Printed sheet</strong> to clear it.
-        </p>
-      )}
-
-      {mode === 'manual' && (
-        <ManualCalibration
-          unit={unit}
-          value={calibration.method === 'manual' ? calibration : null}
-          onUse={(next) => {
-            onCalibration(next)
-          }}
+      {manualActive && (
+        <ReadyCard
+          tone="ready"
+          className="scale-result"
+          title="Manual calibration is active"
+          detail={`${formatLength(calibration.widthMm, unit)} × ${formatLength(
+            calibration.heightMm,
+            unit
+          )} from four placed corners. It lasts for this session only. Choose Printed sheet to clear it.`}
         />
       )}
 
-      {mode === 'printed' && (
-      <>
-      <div className="controls no-print">
-        <div className="paper-toggle" role="group" aria-label="Paper size">
-          {PAPER_IDS.map((id) => (
-            <button
-              key={id}
-              type="button"
-              aria-pressed={paper === id}
-              onClick={() => setPaper(id)}
-            >
-              {PAPER_SIZES[id].name}
-            </button>
-          ))}
-        </div>
-        <button type="button" className="primary" onClick={() => window.print()}>
-          Print
-        </button>
-        <button type="button" className="primary" onClick={downloadPdf}>
-          Download PDF
-        </button>
-      </div>
-
-      <p className="note no-print">
-        <strong>Download PDF</strong> prints true size on any device — including iOS, where the
-        browser's own print dialog ignores the page size and shrinks the sheet. If you print from
-        the browser instead, set 100% (no “fit to page”) and choose{' '}
-        <strong>{PAPER_SIZES[paper].name}</strong> paper.
-      </p>
-
-      <div className="verify no-print">
-        <label htmlFor="measured-ruler">
-          Printed it and measured? The ruler should read <strong>{rulerLabel}</strong>. Type what it
-          actually read — {unit === 'imperial' ? 'fractions are fine, e.g. 5 5/8' : 'decimals are fine'}.
-        </label>
-        <div className="measured">
-          <input
-            id="measured-ruler"
-            type="text"
-            // Deliberately the standard keyboard, not `inputMode="decimal"`: iOS's number pad has
-            // no space or slash, so a fractional inch like "5 5/8" could not be typed at all.
-            inputMode="text"
-            autoComplete="off"
-            autoCapitalize="none"
-            spellCheck={false}
-            placeholder={unit === 'imperial' ? '5 5/8' : '99.5'}
-            value={measured}
-            onChange={(event) => setMeasured(event.target.value)}
+      {mode === 'manual' && (
+        <>
+          <div className="calibration-params calibration-params-single no-print">{unitToggle}</div>
+          <ManualCalibration
+            unit={unit}
+            value={manualActive ? calibration : null}
+            onUse={(next) => {
+              onCalibration(next)
+            }}
           />
-          <span aria-hidden="true">{unit === 'imperial' ? 'in' : 'mm'}</span>
-          <button
-            type="button"
-            className="primary"
-            onClick={compensate}
-            disabled={suggested === null}
-          >
-            Compensate
-          </button>
+        </>
+      )}
+
+      {mode === 'printed' && (
+        <>
+          <div className="calibration-params no-print">
+            <div className="calibration-param">
+              <span className="calibration-param-label">Paper</span>
+              <div className="paper-toggle" role="group" aria-label="Paper size">
+                {PAPER_IDS.map((id) => (
+                  <button
+                    key={id}
+                    type="button"
+                    aria-pressed={paper === id}
+                    onClick={() => setPaper(id)}
+                  >
+                    {PAPER_SIZES[id].name}
+                  </button>
+                ))}
+              </div>
+            </div>
+            {unitToggle}
+          </div>
+
+          <section className="calibration-card no-print">
+            <p className="calibration-step">Step 1 · Print</p>
+            <div className="calibration-card-head">
+              <div>
+                <h3>Download the sheet</h3>
+                <p>
+                  Print at 100% — never “fit to page”. {paperName} paper, {rulerLabel} ruler.
+                </p>
+              </div>
+              <svg className="mini-sheet" viewBox="0 0 40 52" aria-hidden="true" fill="none">
+                <rect x="1" y="1" width="38" height="50" rx="2" stroke="currentColor" strokeWidth="1.5" />
+                <path d="M8 11h24M8 16h16" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+                <rect x="16" y="28" width="8" height="8" fill="currentColor" />
+                <path d="M10 43h20" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+              </svg>
+            </div>
+            <div className="calibration-actions">
+              <button type="button" className="primary" onClick={downloadPdf}>
+                Download PDF
+              </button>
+              <button type="button" className="secondary" onClick={() => window.print()}>
+                Print
+              </button>
+            </div>
+          </section>
+
+          <section className="calibration-card verify no-print">
+            <p className="calibration-step">Step 2 · Check</p>
+            <h3>Measure the ruler</h3>
+            <p>
+              It should read <strong>{rulerLabel}</strong>. Enter what it actually reads —{' '}
+              {unit === 'imperial' ? 'fractions are fine, e.g. 5 5/8' : 'decimals are fine'}.
+            </p>
+            <div className="measured">
+              <input
+                id="measured-ruler"
+                type="text"
+                // Deliberately the standard keyboard, not `inputMode="decimal"`: iOS's number pad has
+                // no space or slash, so a fractional inch like "5 5/8" could not be typed at all.
+                inputMode="text"
+                autoComplete="off"
+                autoCapitalize="none"
+                spellCheck={false}
+                placeholder={unit === 'imperial' ? '5 5/8' : '99.5'}
+                aria-label="Measured ruler length"
+                value={measured}
+                onChange={(event) => setMeasured(event.target.value)}
+              />
+              <span aria-hidden="true">{unit === 'imperial' ? 'in' : 'mm'}</span>
+              <button
+                type="button"
+                className="primary"
+                onClick={compensate}
+                disabled={suggested === null}
+              >
+                Compensate
+              </button>
+              {verified && <span className="calibration-true">✓ True size</span>}
+            </div>
+
+            {printer && printerPercent !== null && suggested !== null && (
+              <p className="scale-result" role="status">
+                Your printer prints at <strong>{printerPercent.toFixed(1)}%</strong> of true size. The
+                next sheet is drawn ×{suggested.toFixed(3)} so it prints true size.
+              </p>
+            )}
+
+            {correction !== 1 && (
+              <p className="scale-result">
+                Compensating ×{correction.toFixed(3)}. Print again and re-measure — when the ruler reads{' '}
+                {rulerLabel}, you are done.{' '}
+                <button type="button" className="link" onClick={() => setCorrection(1)}>
+                  Reset
+                </button>
+              </p>
+            )}
+          </section>
+        </>
+      )}
+
+      <div className="no-print">
+        {manualActive ? null : mode === 'manual' ? (
+          <ReadyCard
+            tone="neutral"
+            title="No manual calibration yet"
+            detail="The printed sheet remains the default — place the corners and choose Use this calibration."
+          />
+        ) : printedReadiness}
+        <button type="button" className="primary calibration-continue" onClick={onContinue}>
+          Continue to cast →
+        </button>
+      </div>
+
+      {mode === 'printed' && (
+        <div className="sheet-scroll">
+          <CalibrationSheet paper={paper} unit={unit} correction={correction} />
         </div>
-
-        {printer && printerPercent !== null && suggested !== null && (
-          <p className="scale-result" role="status">
-            Your printer prints at <strong>{printerPercent.toFixed(1)}%</strong> of true size. The
-            next sheet is drawn ×{suggested.toFixed(3)} so it prints true size.
-          </p>
-        )}
-
-        {correction !== 1 && (
-          <p className="scale-result">
-            Compensating ×{correction.toFixed(3)}. Print again and re-measure — when the ruler reads{' '}
-            {rulerLabel}, you are done.{' '}
-            <button type="button" className="link" onClick={() => setCorrection(1)}>
-              Reset
-            </button>
-          </p>
-        )}
-      </div>
-
-      <div className="sheet-scroll">
-        <CalibrationSheet paper={paper} unit={unit} correction={correction} />
-      </div>
-      </>
       )}
     </section>
   )

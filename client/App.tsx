@@ -110,6 +110,7 @@ export function App() {
           onUnitChange={setUnit}
           calibration={calibration}
           onCalibration={setCalibration}
+          onContinue={() => setStep('cast')}
         />
       )}
       {step === 'cast' && (
