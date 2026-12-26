@@ -50,7 +50,8 @@ test('an expired rig ticket releases the stopped camera and Cast opens the local
   await expect(page.locator('.pair-state')).toContainText('Waiting for the handheld')
 
   await expect(page.locator('.pair-state')).toContainText('That code expired. Start a new one.')
-  await expect(page.getByRole('button', { name: 'New code' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Pair again' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Use this device alone' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Stop', exact: true })).toBeVisible()
 
   const acquired = await page.evaluate(() =>
