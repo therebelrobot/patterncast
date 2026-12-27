@@ -184,6 +184,41 @@ export function CameraScreen({
   )
 }
 
+type CameraErrorKind = 'insecure' | 'permission' | 'not-found' | 'busy' | 'failed'
+
+const CAMERA_ERROR_COPY: Record<CameraErrorKind, { title: string; body: string }> = {
+  insecure: {
+    title: 'Camera access needs HTTPS.',
+    body: 'Open this page over a secure connection to use the camera.'
+  },
+  permission: {
+    title: 'Camera permission is blocked.',
+    body: 'Allow camera access for this page in your browser settings, then try again.'
+  },
+  'not-found': {
+    title: 'No camera found.',
+    body: 'Connect a camera to this device, then try again.'
+  },
+  busy: {
+    title: 'The camera is busy.',
+    body: 'Close any other app using the camera, then try again.'
+  },
+  failed: {
+    title: 'The camera could not start.',
+    body: 'Try again, or choose another camera if one is listed.'
+  }
+}
+
+function cameraErrorKind(error: unknown): CameraErrorKind {
+  if (error instanceof DOMException) {
+    if (error.name === 'NotAllowedError' || error.name === 'PermissionDeniedError') return 'permission'
+    if (error.name === 'NotFoundError' || error.name === 'DevicesNotFoundError') return 'not-found'
+    if (error.name === 'NotReadableError' || error.name === 'TrackStartError' || error.name === 'AbortError') return 'busy'
+    if (error.name === 'SecurityError') return 'insecure'
+  }
+  return 'failed'
+}
+
 function LocalCamera({
   pattern,
   unit,
@@ -196,17 +231,31 @@ function LocalCamera({
   readonly onOpenPattern: () => void
 }) {
   const [stream, setStream] = useState<MediaStream | null>(null)
-  const [error, setError] = useState(false)
+  const [error, setError] = useState<CameraErrorKind | null>(null)
+  const [attempt, setAttempt] = useState(0)
   const [devices, setDevices] = useState<readonly CameraDevice[]>([])
   const [deviceId, setDeviceId] = useState<string | undefined>(undefined)
+  const hasPattern = pattern !== null
 
   // Start the chosen camera and stop it on the way out. Stopping only ends the tracks; the stage
-  // owns the element, so a superseded start cannot blank a newer stream.
+  // owns the element, so a superseded start cannot blank a newer stream. Without a pattern there
+  // is nothing to cast, so the camera is not asked for permission at all.
   useEffect(() => {
+    if (!hasPattern) {
+      setStream(null)
+      setError(null)
+      return
+    }
+    if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
+      setStream(null)
+      setError('insecure')
+      return
+    }
+
     let cancelled = false
     let handle: CameraHandle | null = null
     setStream(null)
-    setError(false)
+    setError(null)
 
     openCamera({ deviceId })
       .then((opened) => {
@@ -221,49 +270,72 @@ function LocalCamera({
       .then((cameras) => {
         if (cameras && !cancelled) setDevices(cameras)
       })
-      .catch(() => {
-        if (!cancelled) setError(true)
+      .catch((reason: unknown) => {
+        if (!cancelled) setError(cameraErrorKind(reason))
       })
 
     return () => {
       cancelled = true
       handle?.stop()
     }
-  }, [deviceId])
+  }, [deviceId, hasPattern, attempt])
+
+  const retry = (): void => {
+    setError(null)
+    setAttempt((current) => current + 1)
+  }
+
+  const picker = devices.length > 0 && (
+    <label className="camera-picker no-print">
+      <span>Camera</span>
+      <select
+        value={deviceId ?? ''}
+        onChange={(event) => setDeviceId(event.target.value === '' ? undefined : event.target.value)}
+      >
+        <option value="">Preferred (rear)</option>
+        {devices.map((device) => (
+          <option key={device.deviceId} value={device.deviceId}>
+            {device.label}
+          </option>
+        ))}
+      </select>
+    </label>
+  )
+
+  if (!pattern) {
+    return (
+      <div className="cast-blocked no-print" role="status">
+        <h2>No pattern yet</h2>
+        <p>Open a pattern on the Pattern step, then come back to cast it at 1:1.</p>
+        <button type="button" className="primary" onClick={onOpenPattern}>
+          Open a pattern
+        </button>
+      </div>
+    )
+  }
+
+  if (error) {
+    const copy = CAMERA_ERROR_COPY[error]
+    return (
+      <>
+        <div className="cast-blocked no-print" role="alert">
+          <h2>{copy.title}</h2>
+          <p>{copy.body}</p>
+          {error !== 'insecure' && (
+            <button type="button" className="primary" onClick={retry}>
+              Try again
+            </button>
+          )}
+        </div>
+        {picker}
+      </>
+    )
+  }
 
   return (
     <>
-      {error ? (
-        <p className="note error">No camera. This needs a secure (https) context.</p>
-      ) : (
-        <CastStage stream={stream} pattern={pattern} unit={unit} calibration={calibration} />
-      )}
-
-      {devices.length > 0 && (
-        <label className="camera-picker no-print">
-          <span>Camera</span>
-          <select
-            value={deviceId ?? ''}
-            onChange={(event) => setDeviceId(event.target.value === '' ? undefined : event.target.value)}
-          >
-            <option value="">Preferred (rear)</option>
-            {devices.map((device) => (
-              <option key={device.deviceId} value={device.deviceId}>
-                {device.label}
-              </option>
-            ))}
-          </select>
-        </label>
-      )}
-
-      {!pattern && (
-        <div className="cast-blocked no-print">
-          <p>No pattern yet. Open one on the Pattern step, then come back to cast it.</p>
-          <button type="button" className="primary" onClick={onOpenPattern}>
-            Open a pattern
-          </button>
-        </div>
-      )}
+      <CastStage stream={stream} pattern={pattern} unit={unit} calibration={calibration} />
+      {picker}
     </>
   )
 }
