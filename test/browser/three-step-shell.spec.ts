@@ -51,6 +51,8 @@ test('the shell shows three steps with done, active and upcoming states', async 
 
   await cast.click()
   await expect(cast).toHaveAttribute('aria-pressed', 'true')
+  // The live cast fills the viewport by default (#141); step back to the shell to read the stepper.
+  await page.getByRole('button', { name: 'Exit full-screen cast' }).click()
   await expect(pattern).toHaveAttribute('data-state', 'done')
   await expect(calibrate).toHaveAttribute('data-state', 'done')
   await expect(calibrate.locator('.step-mark')).toHaveText('✓')

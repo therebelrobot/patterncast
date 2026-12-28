@@ -56,6 +56,7 @@ async function openCast(page: Page): Promise<void> {
     return video instanceof HTMLVideoElement && video.videoWidth > 0 && video.readyState >= 2
   })
   await expect(page.locator('.stage-status')).toHaveCount(0)
+  await page.getByRole('button', { name: 'Tools', exact: true }).click()
 }
 
 interface Ink {

@@ -30,6 +30,8 @@ import {
   type CastLine
 } from '../castLine'
 import { accuracyLine, accuracyOfDetectedCorners, type Accuracy } from '../accuracy'
+import { AccuracySheet } from './AccuracySheet'
+import { useModalFocus } from './useModalFocus'
 import {
   GUIDE_IDS,
   GUIDE_LABELS,
@@ -135,6 +137,10 @@ export interface CastStageProps {
   readonly markerHint?: string
   /** Rendered over the picture: connection state, transport, warnings. */
   readonly children?: ReactNode
+  /** The browser fullscreen / chrome-free mode, owned by the app shell. */
+  readonly immersive?: boolean
+  /** Enter or leave the browser fullscreen mode from the cast toolbar. */
+  readonly onToggleImmersive?: () => void
 }
 
 export function CastStage({
@@ -144,11 +150,16 @@ export function CastStage({
   calibration = PRINTED_CALIBRATION,
   zoomable = false,
   markerHint = 'Point the camera at the calibration sheet.',
-  children
+  children,
+  immersive = false,
+  onToggleImmersive
 }: CastStageProps) {
   const containerRef = useRef<HTMLDivElement>(null)
   const videoRef = useRef<HTMLVideoElement>(null)
   const overlayRef = useRef<HTMLCanvasElement>(null)
+  const toolsDialogRef = useRef<HTMLDivElement>(null)
+  const toolsTriggerRef = useRef<HTMLElement | null>(null)
+  const accuracyTriggerRef = useRef<HTMLElement | null>(null)
   const cornersRef = useRef<readonly Point[] | null>(null)
   const nudgeRef = useRef<Nudge>(NO_NUDGE)
   const patternTransformRef = useRef<PatternTransform>(NO_PATTERN_TRANSFORM)
@@ -189,6 +200,8 @@ export function CastStage({
   // A printerless calibration belongs to the camera it was made on. A different frame shape would
   // make the overlay quietly wrong, so it is refused instead.
   const [cameraMismatch, setCameraMismatch] = useState(false)
+  const [toolsOpen, setToolsOpen] = useState(false)
+  const [accuracyOpen, setAccuracyOpen] = useState(false)
 
   useEffect(() => {
     nudgeRef.current = nudge
@@ -801,11 +814,28 @@ export function CastStage({
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [nudgeByStep, zoomable, view, fitView, restoreView, toggleLineMode, selectLine, deleteLine, lineMode, lines, selectedLineId])
 
+  const closeTools = useCallback((): void => setToolsOpen(false), [])
+  const openTools = (trigger: HTMLElement): void => {
+    toolsTriggerRef.current = trigger
+    setToolsOpen(true)
+  }
+  const closeAccuracy = useCallback((): void => setAccuracyOpen(false), [])
+  const openAccuracy = (trigger: HTMLElement): void => {
+    accuracyTriggerRef.current = trigger
+    setAccuracyOpen(true)
+  }
+  useModalFocus(toolsDialogRef, closeTools, toolsTriggerRef.current, toolsOpen)
+
   const bounds = sizeOf()
   const settled = clampView(view, { width: bounds.width, height: bounds.height })
-  const line = accuracy
-    ? accuracyLine(accuracy, unit, calibration.method === 'manual' ? 'the first corner' : 'the marker')
-    : null
+  const reference = calibration.method === 'manual' ? 'the first corner' : 'the marker'
+  const line = accuracy ? accuracyLine(accuracy, unit, reference) : null
+  const resized = isResized(patternTransform)
+  const accuracyText = line
+    ? `${accuracy?.verdict === 'coarse' ? 'Too coarse — ' : ''}±${line.measurement}${line.tail.replace(/\.$/, '')}`
+    : cameraMismatch
+      ? 'Camera changed'
+      : 'No reading yet'
   // The fullscreen stage fits the picture by its own shape rather than assuming a camera's 16:9.
   const stageStyle = {
     ...(zoomable ? { transform: viewTransform(settled) } : {}),
@@ -829,6 +859,26 @@ export function CastStage({
         </div>
 
         {children}
+
+        <div
+          className="cast-chips no-print"
+          onPointerDown={(event) => event.stopPropagation()}
+        >
+          <span className={`cast-chip cast-chip-scale${resized ? ' is-resized' : ''}`}>
+            {resized ? 'NOT 1:1' : '1:1'}
+          </span>
+          <button
+            type="button"
+            className={`cast-chip cast-chip-accuracy accuracy-headline${accuracy?.verdict === 'coarse' ? ' coarse' : ''}${cameraMismatch ? ' mismatch' : ''}`}
+            onClick={(event) => openAccuracy(event.currentTarget)}
+            aria-haspopup="dialog"
+            aria-expanded={accuracyOpen}
+            aria-label={`Accuracy: ${accuracyText}`}
+          >
+            {accuracyText}
+          </button>
+          <span className="cast-chip cast-chip-flat">Flat cloth only</span>
+        </div>
 
         {status !== 'tracking' && (
           <p className="stage-status">
@@ -889,6 +939,53 @@ export function CastStage({
         </div>
       )}
 
+      <div className="cast-toolbar no-print" role="group" aria-label="Cast tools">
+        <button
+          type="button"
+          className="cast-tool-button cast-tool-tools"
+          onClick={(event) => openTools(event.currentTarget)}
+          aria-haspopup="dialog"
+          aria-expanded={toolsOpen}
+        >
+          Tools
+        </button>
+        <button
+          type="button"
+          className="cast-tool-button cast-toolbar-fullscreen"
+          onClick={() => onToggleImmersive?.()}
+          aria-pressed={immersive}
+        >
+          {immersive ? 'Exit fullscreen' : 'Fullscreen'}
+        </button>
+        <button
+          type="button"
+          className="cast-tool-button"
+          onClick={(event) => openAccuracy(event.currentTarget)}
+          aria-haspopup="dialog"
+          aria-expanded={accuracyOpen}
+        >
+          Accuracy
+        </button>
+      </div>
+
+      {toolsOpen && (
+        <div className="cast-sheet-backdrop no-print" onMouseDown={closeTools}>
+          <div
+            ref={toolsDialogRef}
+            className="cast-sheet cast-tools-sheet"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="cast-tools-title"
+            onMouseDown={(event) => event.stopPropagation()}
+          >
+            <div className="cast-sheet-handle" aria-hidden="true" />
+            <div className="cast-sheet-head">
+              <h2 id="cast-tools-title">Tools</h2>
+              <button type="button" className="cast-sheet-done" onClick={closeTools}>
+                Done
+              </button>
+            </div>
+            <div className="cast-tools-body">
       <div className="pattern-controls no-print" role="group" aria-label="Pattern transform">
         <button
           type="button"
@@ -1203,30 +1300,22 @@ export function CastStage({
         </button>
       </div>
 
-      <div className={`accuracy ${accuracy?.verdict ?? ''} no-print`}>
-        {line && (
-          <p className="accuracy-headline">
-            {line.lead}
-            <strong>{line.measurement}</strong>
-            {line.tail}
-          </p>
-        )}
-        {isResized(patternTransform) && (
-          <p className="not-one-to-one">
-            The pattern is deliberately at {patternTransform.resizePercent}%, so this cast is not
-            1:1. The reading above is about the solve, not the resize.
-          </p>
-        )}
-        <p className="caveat">
-          The overlay assumes a <strong>flat surface</strong> — error grows away from the{' '}
-          {calibration.method === 'manual' ? 'first corner' : 'marker'}, and a draped or curved
-          cloth breaks it outright.{' '}
-          {calibration.method === 'manual'
-            ? 'It also assumes the rectangle was measured true.'
-            : 'It also assumes the sheet printed true size (the Calibrate tab compensates).'}{' '}
-          Where the overlay is off, measure: the lines are a guide to cut against, not a guarantee.
-        </p>
-      </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {accuracyOpen && (
+        <AccuracySheet
+          accuracy={accuracy}
+          unit={unit}
+          calibration={calibration}
+          cameraMismatch={cameraMismatch}
+          resizePercent={patternTransform.resizePercent}
+          onClose={closeAccuracy}
+          returnFocusTo={accuracyTriggerRef.current}
+        />
+      )}
     </>
   )
 }

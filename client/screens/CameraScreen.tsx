@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import type { PairingTicket } from '../../shared/protocol'
 import { CastStage } from '../components/CastStage'
 import { SourceSheet } from '../components/SourceSheet'
@@ -30,7 +30,10 @@ export function CameraScreen({
   onTicketUsed,
   onOpenPattern,
   immersive,
-  onImmersive
+  onImmersive,
+  focused,
+  onExit,
+  onCastLiveChange
 }: {
   readonly pattern: Pattern | null
   /** Read by the accuracy line; chosen on the Calibrate step, not here. */
@@ -43,11 +46,19 @@ export function CameraScreen({
   /** The Cast step is filling the screen. Owned by the app shell, which hides its chrome. */
   readonly immersive: boolean
   readonly onImmersive: (next: boolean) => void
+  /** The live cast is taking the whole screen by default, without waiting for Fullscreen. */
+  readonly focused: boolean
+  /** Leave the full-screen cast, or return to the previous step when it is already inline. */
+  readonly onExit: () => void
+  /** Report whether a live stream is on screen, so the shell can step out of the picture. */
+  readonly onCastLiveChange: (live: boolean) => void
 }) {
   const session = useSession()
   const controls = useImmersive(immersive, onImmersive)
   const [sheetOpen, setSheetOpen] = useState(false)
   const [handheldEntry, setHandheldEntry] = useState(false)
+  const [localLive, setLocalLive] = useState(false)
+  const onLocalStream = useCallback((live: boolean) => setLocalLive(live), [])
 
   const rigPending =
     session.role === 'rig' &&
@@ -68,6 +79,11 @@ export function CameraScreen({
     (session.role === null && handheldEntry)
 
   const sourceIsLocal = !showPair && !handheldLive && !rigLive
+  const live = localLive || rigLive || handheldLive
+
+  useEffect(() => {
+    onCastLiveChange(live && pattern !== null)
+  }, [live, pattern, onCastLiveChange])
 
   const closeSheet = (): void => setSheetOpen(false)
 
@@ -101,11 +117,12 @@ export function CameraScreen({
         : 'This device’s camera'
 
   return (
-    <section className={castClass(immersive, controls.idle)}>
+    <section className={castClass(immersive, focused, controls.idle)}>
       <SourceBar
         label={label}
-        immersive={immersive}
-        onToggle={controls.toggle}
+        live={live}
+        exitLabel={immersive || focused ? 'Exit full-screen cast' : 'Back to calibrate'}
+        onExit={onExit}
         onSource={() => setSheetOpen(true)}
         sheetOpen={sheetOpen}
         extra={
@@ -123,6 +140,8 @@ export function CameraScreen({
           pattern={pattern}
           unit={unit}
           calibration={calibration}
+          immersive={immersive}
+          onToggleImmersive={controls.toggle}
         />
       ) : rigLive && session.local ? (
         <>
@@ -131,6 +150,8 @@ export function CameraScreen({
             pattern={pattern}
             unit={unit}
             calibration={calibration}
+            immersive={immersive}
+            onToggleImmersive={controls.toggle}
           />
           <p className="pair-state joined" role="status">
             Streaming to the handheld.
@@ -166,6 +187,9 @@ export function CameraScreen({
             unit={unit}
             calibration={calibration}
             onOpenPattern={onOpenPattern}
+            onStreamChange={onLocalStream}
+            immersive={immersive}
+            onToggleImmersive={controls.toggle}
           />
         </>
       )}
@@ -188,17 +212,29 @@ function LocalCamera({
   pattern,
   unit,
   calibration,
-  onOpenPattern
+  onOpenPattern,
+  onStreamChange,
+  immersive,
+  onToggleImmersive
 }: {
   readonly pattern: Pattern | null
   readonly unit: UnitSystem
   readonly calibration: Calibration
   readonly onOpenPattern: () => void
+  readonly onStreamChange: (live: boolean) => void
+  readonly immersive: boolean
+  readonly onToggleImmersive: () => void
 }) {
   const [stream, setStream] = useState<MediaStream | null>(null)
   const [error, setError] = useState(false)
   const [devices, setDevices] = useState<readonly CameraDevice[]>([])
   const [deviceId, setDeviceId] = useState<string | undefined>(undefined)
+
+  useEffect(() => {
+    onStreamChange(stream !== null)
+  }, [stream, onStreamChange])
+
+  useEffect(() => () => onStreamChange(false), [onStreamChange])
 
   // Start the chosen camera and stop it on the way out. Stopping only ends the tracks; the stage
   // owns the element, so a superseded start cannot blank a newer stream.
@@ -236,7 +272,14 @@ function LocalCamera({
       {error ? (
         <p className="note error">No camera. This needs a secure (https) context.</p>
       ) : (
-        <CastStage stream={stream} pattern={pattern} unit={unit} calibration={calibration} />
+        <CastStage
+          stream={stream}
+          pattern={pattern}
+          unit={unit}
+          calibration={calibration}
+          immersive={immersive}
+          onToggleImmersive={onToggleImmersive}
+        />
       )}
 
       {devices.length > 0 && (
@@ -305,12 +348,16 @@ function RemoteStage({
   session,
   pattern,
   unit,
-  calibration
+  calibration,
+  immersive,
+  onToggleImmersive
 }: {
   readonly session: SessionState
   readonly pattern: Pattern | null
   readonly unit: UnitSystem
   readonly calibration: Calibration
+  readonly immersive: boolean
+  readonly onToggleImmersive: () => void
 }) {
   return (
     <>
@@ -322,6 +369,8 @@ function RemoteStage({
           calibration={calibration}
           zoomable
           markerHint="Point the rig’s camera at the calibration sheet."
+          immersive={immersive}
+          onToggleImmersive={onToggleImmersive}
         >
           <p className="stage-chip">{transportLabel(session.transport ?? 'unknown')}</p>
         </CastStage>
@@ -355,27 +404,38 @@ function statusClass(session: SessionState): string {
 }
 
 /**
- * Where the cast says what it is showing, and the controls that change or expand it. It stays on
- * screen in immersive mode, dimmed when idle, so there is always a way back out ([#57]).
+ * The floating source chrome: a way out, where the picture comes from, and the source sheet.
+ * It stays on screen in immersive mode, dimmed when idle, so there is always a way back out ([#57]).
  */
 function SourceBar({
   label,
-  immersive,
-  onToggle,
+  live,
+  exitLabel,
+  onExit,
   onSource,
   sheetOpen,
   extra
 }: {
   readonly label: string
-  readonly immersive: boolean
-  readonly onToggle: () => void
+  readonly live: boolean
+  readonly exitLabel: string
+  readonly onExit: () => void
   readonly onSource: () => void
   readonly sheetOpen: boolean
   readonly extra?: ReactNode
 }) {
   return (
     <div className="cast-source no-print">
-      <span>{label}</span>
+      <button type="button" className="cast-exit" onClick={onExit} aria-label={exitLabel}>
+        <span aria-hidden="true">‹</span>
+      </button>
+      <span
+        className={`cast-source-pill${live ? ' is-live' : ''}`}
+        aria-label={live ? `${label} — live` : label}
+      >
+        {live && <span className="cast-live-dot" aria-hidden="true" />}
+        {label}
+      </span>
       <span className="cast-source-actions">
         {extra}
         <button
@@ -387,14 +447,11 @@ function SourceBar({
         >
           Source
         </button>
-        <button type="button" className="link" onClick={onToggle} aria-pressed={immersive}>
-          {immersive ? 'Exit fullscreen' : 'Fullscreen'}
-        </button>
       </span>
     </div>
   )
 }
 
-function castClass(immersive: boolean, idle: boolean): string {
-  return `cast${immersive ? ' immersive' : ''}${immersive && idle ? ' idle' : ''}`
+function castClass(immersive: boolean, focused: boolean, idle: boolean): string {
+  return `cast${immersive ? ' immersive' : ''}${focused && !immersive ? ' full' : ''}${immersive && idle ? ' idle' : ''}`
 }

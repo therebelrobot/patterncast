@@ -24,6 +24,7 @@ const controls = (page: Page) => page.getByRole('group', { name: 'Pattern transf
 async function openCast(page: Page): Promise<void> {
   await page.goto('/app/')
   await steps(page).getByRole('button', { name: 'Cast', exact: true }).click()
+  await page.getByRole('button', { name: 'Tools', exact: true }).click()
 }
 
 test('the cast buttons mirror, turn and reset the pattern', async ({ page }) => {

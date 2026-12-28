@@ -46,18 +46,31 @@ async function openLineCast(page: Page): Promise<void> {
     return video instanceof HTMLVideoElement && video.videoWidth > 0 && video.readyState >= 2
   })
   await expect(page.locator('.stage-status')).toHaveCount(0)
+  await page.getByRole('button', { name: 'Tools', exact: true }).click()
+}
+
+async function closeTools(page: Page): Promise<void> {
+  await page.getByRole('button', { name: 'Done', exact: true }).click()
+  await expect(page.getByRole('dialog', { name: 'Tools' })).toHaveCount(0)
+}
+
+async function openTools(page: Page): Promise<void> {
+  await page.getByRole('button', { name: 'Tools', exact: true }).click()
+  await expect(page.getByRole('dialog', { name: 'Tools' })).toBeVisible()
 }
 
 async function drawLine(page: Page): Promise<void> {
   const draw = controls(page).getByRole('button', { name: 'Draw a line' })
   await draw.click()
   await expect(draw).toHaveAttribute('aria-pressed', 'true')
+  await closeTools(page)
   const box = await page.locator('canvas.overlay').boundingBox()
   if (!box) throw new Error('overlay canvas has no box')
   await page.mouse.move(box.x + box.width * 0.32, box.y + box.height * 0.34)
   await page.mouse.down()
   await page.mouse.move(box.x + box.width * 0.66, box.y + box.height * 0.56, { steps: 8 })
   await page.mouse.up()
+  await openTools(page)
   await expect(controls(page).getByRole('status').filter({ hasText: '1 line' })).toBeVisible()
 }
 
