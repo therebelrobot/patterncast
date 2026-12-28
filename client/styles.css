@@ -1849,6 +1849,174 @@ header p {
   border-radius: 0.3rem;
 }
 
+/* --- cast tools sheet (#142) ------------------------------------------- */
+
+.cast-toolbar {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  margin-top: 0.6rem;
+}
+
+.cast-tool-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0.4rem 0.95rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+
+.cast-tools-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.4);
+}
+
+.cast-tools-sheet {
+  width: min(100%, 30rem);
+  max-height: 78svh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  padding: 0.75rem 1.1rem calc(1.1rem + env(safe-area-inset-bottom));
+  border-radius: 1rem 1rem 0 0;
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: 0 -12px 32px rgba(0, 0, 0, 0.18);
+}
+
+.cast-tools-handle {
+  width: 2.5rem;
+  height: 0.25rem;
+  margin: 0 auto 0.75rem;
+  border-radius: 999px;
+  background: var(--line);
+}
+
+.cast-tools-head {
+  display: flex;
+  gap: 0.75rem;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 0.75rem;
+}
+
+.cast-tools-head h2 {
+  margin: 0;
+  font-size: var(--text-h2);
+}
+
+.cast-tools-done {
+  min-height: 44px;
+  padding: 0.4rem 1rem;
+  border: 1px solid var(--ink);
+  border-radius: 999px;
+  background: var(--ink);
+  color: var(--paper);
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.cast-tools-tabs {
+  display: flex;
+  gap: 0.35rem;
+  margin-bottom: 0.85rem;
+}
+
+.cast-tools-tabs button {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0.4rem 0.35rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+
+.cast-tools-tabs button[aria-selected='true'] {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--paper);
+  font-weight: 600;
+}
+
+.cast-tools-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.cast-tools-panel .pattern-controls,
+.cast-tools-panel .line-controls,
+.cast-tools-panel .resize-controls,
+.cast-tools-panel .guide-controls {
+  margin-top: 0;
+}
+
+.cast-tools-panel .line-controls {
+  font-size: 0.85rem;
+}
+
+.calibration-nudge {
+  margin-top: 0.25rem;
+}
+
+.nudge-toggle {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 44px;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 0.6rem;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.nudge-toggle[aria-expanded='true'] {
+  border-color: var(--ink);
+}
+
+.calibration-nudge .nudge {
+  margin-top: 0.6rem;
+}
+
+.one-to-one-badge {
+  color: #15803d;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.display-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
 /* --- fullscreen cast --- */
 
 /*
@@ -1908,19 +2076,19 @@ header p {
 
 /* Setup chrome and instructions stay in the normal view: this mode is for using the cast. */
 .cast.immersive .note,
-.cast.immersive .nudge,
-.cast.immersive .resize-controls,
+.cast.immersive > .nudge,
+.cast.immersive > .resize-controls,
 .cast.immersive .camera-picker,
 .cast.immersive .stage-chip {
   display: none;
 }
 
 /* Controls sit over the picture so they cost no height, and step out when a tap goes idle. */
-.cast.immersive .accuracy,
-.cast.immersive .zoom-controls,
-.cast.immersive .pattern-controls,
-.cast.immersive .line-controls,
-.cast.immersive .cast-source {
+.cast.immersive > .accuracy,
+.cast.immersive > .zoom-controls,
+.cast.immersive > .pattern-controls,
+.cast.immersive > .line-controls,
+.cast.immersive > .cast-source {
   position: absolute;
   z-index: 5;
   margin: 0;
@@ -1931,7 +2099,23 @@ header p {
   transition: opacity 180ms ease;
 }
 
-.cast.immersive .accuracy {
+.cast.immersive > .cast-toolbar {
+  position: absolute;
+  left: max(0.7rem, env(safe-area-inset-left));
+  bottom: calc(max(0.7rem, env(safe-area-inset-bottom)) + 3.4rem);
+  z-index: 10;
+  margin: 0;
+}
+
+.cast.immersive .cast-tool-button {
+  border-color: rgba(255, 255, 255, 0.4);
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.66);
+  color: #ffffff;
+  backdrop-filter: blur(6px);
+}
+
+.cast.immersive > .accuracy {
   top: max(0.7rem, env(safe-area-inset-top));
   left: max(0.7rem, env(safe-area-inset-left));
   right: max(0.7rem, env(safe-area-inset-right));
@@ -1940,22 +2124,22 @@ header p {
   font-size: 0.85rem;
 }
 
-.cast.immersive .accuracy .caveat {
+.cast.immersive > .accuracy .caveat {
   display: none;
 }
 
-.cast.immersive .zoom-controls {
+.cast.immersive > .zoom-controls {
   right: max(0.7rem, env(safe-area-inset-right));
   bottom: calc(max(0.7rem, env(safe-area-inset-bottom)) + 3.4rem);
   padding: 0.3rem 0.5rem;
 }
 
-.cast.immersive .zoom-controls button {
+.cast.immersive > .zoom-controls button {
   border-color: rgba(255, 255, 255, 0.4);
   color: #ffffff;
 }
 
-.cast.immersive .pattern-controls {
+.cast.immersive > .pattern-controls {
   left: max(0.7rem, env(safe-area-inset-left));
   right: max(0.7rem, env(safe-area-inset-right));
   bottom: calc(max(0.7rem, env(safe-area-inset-bottom)) + 7.4rem);
@@ -1963,17 +2147,17 @@ header p {
   padding: 0.3rem 0.5rem;
 }
 
-.cast.immersive .pattern-controls button {
+.cast.immersive > .pattern-controls button {
   border-color: rgba(255, 255, 255, 0.4);
   color: #ffffff;
 }
 
-.cast.immersive .pattern-controls button[aria-pressed='true'] {
+.cast.immersive > .pattern-controls button[aria-pressed='true'] {
   background: #ffffff;
   color: #000000;
 }
 
-.cast.immersive .line-controls {
+.cast.immersive > .line-controls {
   left: max(0.7rem, env(safe-area-inset-left));
   right: max(0.7rem, env(safe-area-inset-right));
   bottom: calc(max(0.7rem, env(safe-area-inset-bottom)) + 11.4rem);
@@ -1981,12 +2165,12 @@ header p {
   padding: 0.3rem 0.5rem;
 }
 
-.cast.immersive .line-controls button {
+.cast.immersive > .line-controls button {
   border-color: rgba(255, 255, 255, 0.4);
   color: #ffffff;
 }
 
-.cast.immersive .line-controls button[aria-pressed='true'] {
+.cast.immersive > .line-controls button[aria-pressed='true'] {
   background: #ffffff;
   color: #000000;
 }
@@ -2005,7 +2189,7 @@ header p {
   backdrop-filter: blur(6px);
 }
 
-.cast.immersive .cast-source {
+.cast.immersive > .cast-source {
   left: 50%;
   right: auto;
   bottom: max(0.7rem, env(safe-area-inset-bottom));
@@ -2019,15 +2203,16 @@ header p {
   z-index: 10;
 }
 
-.cast.immersive .cast-source .link {
+.cast.immersive > .cast-source .link {
   color: #ffffff;
 }
 
 /* Idle: everything but the way out leaves the picture. */
-.cast.immersive.idle .accuracy,
-.cast.immersive.idle .zoom-controls,
-.cast.immersive.idle .pattern-controls,
-.cast.immersive.idle .line-controls,
+.cast.immersive.idle > .accuracy,
+.cast.immersive.idle > .zoom-controls,
+.cast.immersive.idle > .cast-toolbar,
+.cast.immersive.idle > .pattern-controls,
+.cast.immersive.idle > .line-controls,
 .cast.immersive.idle .stage-status {
   opacity: 0;
   visibility: hidden;
@@ -2035,7 +2220,7 @@ header p {
   transition: opacity 180ms ease, visibility 0s linear 180ms;
 }
 
-.cast.immersive.idle .cast-source {
+.cast.immersive.idle > .cast-source {
   opacity: 0.4;
   transition: opacity 180ms ease;
 }
