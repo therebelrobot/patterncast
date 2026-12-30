@@ -2005,6 +2005,93 @@ header p {
   margin-top: 0.6rem;
 }
 
+/* --- cloth advance (#160) ---------------------------------------------- */
+
+.cloth-advance {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  margin-top: 0.25rem;
+  padding: 0.85rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: 0.6rem;
+}
+
+.cloth-advance-title {
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+
+.cloth-advance-help,
+.cloth-advance-caveat,
+.cloth-advance-outside {
+  margin: 0;
+  font-size: 0.8rem;
+  line-height: 1.4;
+  color: var(--muted);
+}
+
+.cloth-advance-outside {
+  color: #b45309;
+  font-weight: 600;
+}
+
+.cloth-advance-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.cloth-advance label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  font-size: 0.85rem;
+}
+
+.cloth-advance input,
+.cloth-advance select {
+  min-height: 44px;
+  padding: 0.4rem 0.6rem;
+  border: 1px solid var(--line);
+  border-radius: 0.45rem;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+
+.cloth-advance > button {
+  align-self: flex-start;
+  min-height: 44px;
+  padding: 0.4rem 0.9rem;
+  border: 1px solid var(--ink);
+  border-radius: 999px;
+  background: var(--ink);
+  color: var(--paper);
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.cloth-advance > button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.cloth-advance > button.link {
+  padding: 0.4rem 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-decoration: underline;
+}
+
+.cloth-advance output {
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
 .one-to-one-badge {
   color: #15803d;
   font-weight: 700;

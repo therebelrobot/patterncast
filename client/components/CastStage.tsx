@@ -81,7 +81,26 @@ import {
   lineColourById,
   swatchOf
 } from '../lineColour'
-import { DEFAULT_UNITS, formatLength, formatQuantity, parseLength, type UnitSystem } from '../units'
+import {
+  DEFAULT_UNITS,
+  INCH_MM,
+  convertLength,
+  formatLength,
+  formatQuantity,
+  parseLength,
+  type UnitSystem
+} from '../units'
+import {
+  ADVANCE_DIRECTIONS,
+  NO_CLOTH_ADVANCE,
+  addAdvance,
+  advanceReadout,
+  advanceVector,
+  hasAdvance,
+  patternOutsideView,
+  type AdvanceDirection,
+  type ClothAdvance
+} from '../clothAdvance'
 import { ToolsSheet } from './ToolsSheet'
 
 import { pathFromCommands } from '../renderOutline'
@@ -160,6 +179,10 @@ export function CastStage({
   const [status, setStatus] = useState<Status>('starting')
   const [accuracy, setAccuracy] = useState<Accuracy | null>(null)
   const [nudge, setNudge] = useState<Nudge>(NO_NUDGE)
+  /** Session-only cloth-frame origin in the sheet plane; never stored (#160). */
+  const [advance, setAdvance] = useState<ClothAdvance>(NO_CLOTH_ADVANCE)
+  const [advanceEntry, setAdvanceEntry] = useState('')
+  const [advanceDirection, setAdvanceDirection] = useState<AdvanceDirection>('down')
   /** A deliberate pose change, kept separate from the calibration nudge and from the view. */
   const [patternTransform, setPatternTransform] = useState<PatternTransform>(NO_PATTERN_TRANSFORM)
   const [lines, setLines] = useState<readonly CastLine[]>([])
@@ -196,6 +219,14 @@ export function CastStage({
   useEffect(() => {
     nudgeRef.current = nudge
   }, [nudge])
+
+  const previousUnit = useRef(unit)
+  useEffect(() => {
+    if (previousUnit.current === unit) return
+    const from = previousUnit.current
+    previousUnit.current = unit
+    setAdvanceEntry((typed) => convertLength(typed, from, unit))
+  }, [unit])
 
   useEffect(() => {
     patternTransformRef.current = patternTransform
@@ -314,7 +345,8 @@ export function CastStage({
           ? rectangleCorners(calibration.widthMm, calibration.heightMm)
           : fiducialSquare(FIDUCIAL_SIZE_MM),
       mmPerPx: pattern.outline.widthMm / pattern.outline.widthPx,
-      nudge: nudgeRef.current
+      nudge: nudgeRef.current,
+      advanceMm: advance
     })
     if (!solve) return null
 
@@ -327,7 +359,7 @@ export function CastStage({
         })
       : IDENTITY_HOMOGRAPHY
     return multiplyHomography(multiplyHomography(solve, pose), linePoseRef.current)
-  }, [pattern, calibration, frameSize, cameraMismatch])
+  }, [pattern, calibration, frameSize, cameraMismatch, advance])
 
   const pagePointFromEvent = useCallback(
     (event: ReactPointerEvent<HTMLDivElement>): Point | null => {
@@ -804,6 +836,29 @@ export function CastStage({
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [nudgeByStep, zoomable, view, fitView, restoreView, toggleLineMode, selectLine, deleteLine, lineMode, lines, selectedLineId])
 
+  const advanceMm = parseLength(advanceEntry, unit)
+  const canApplyAdvance = advanceMm !== null && advanceMm > 0
+  const applyAdvance = useCallback((): void => {
+    if (advanceMm === null || advanceMm <= 0) return
+    setAdvance((current) => addAdvance(current, advanceVector(advanceMm, advanceDirection)))
+  }, [advanceMm, advanceDirection])
+  const resetAdvance = useCallback((): void => {
+    setAdvance(NO_CLOTH_ADVANCE)
+  }, [])
+
+  const outsideView = (() => {
+    if (!pattern || !frameSize) return false
+    const transform = pageToImage()
+    if (!transform) return false
+    return patternOutsideView({
+      transform,
+      widthPx: pattern.outline.widthPx,
+      heightPx: pattern.outline.heightPx,
+      frameWidth: frameSize.width,
+      frameHeight: frameSize.height
+    })
+  })()
+
   const bounds = sizeOf()
   const settled = clampView(view, { width: bounds.width, height: bounds.height })
   const line = accuracy
@@ -1064,6 +1119,69 @@ export function CastStage({
                     </button>
                   </div>
                 )}
+              </div>
+
+              <div className="cloth-advance" role="group" aria-label="Cloth advance">
+                <span className="cloth-advance-title">Cloth advance</span>
+                <p className="cloth-advance-help">
+                  Move the overlay with the fabric by a measured distance. Session-only; not a
+                  calibration correction.
+                </p>
+                <div className="cloth-advance-fields">
+                  <label>
+                    Advance distance
+                    <input
+                      aria-label="Advance distance"
+                      type="text"
+                      inputMode="decimal"
+                      placeholder={formatLength(3 * INCH_MM, unit)}
+                      value={advanceEntry}
+                      onChange={(event) => setAdvanceEntry(event.target.value)}
+                    />
+                  </label>
+                  <label>
+                    Pull direction
+                    <select
+                      aria-label="Pull direction"
+                      value={advanceDirection}
+                      onChange={(event) =>
+                        setAdvanceDirection(event.target.value as AdvanceDirection)
+                      }
+                    >
+                      {ADVANCE_DIRECTIONS.map((item) => (
+                        <option key={item.id} value={item.id}>
+                          {item.label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+                <button type="button" disabled={!canApplyAdvance} onClick={applyAdvance}>
+                  Apply advance
+                </button>
+                {hasAdvance(advance) && (
+                  <>
+                    <output aria-label="Accumulated advance" aria-live="polite">
+                      {advanceReadout(advance, (mm) => formatLength(mm, unit))}
+                    </output>
+                    <button type="button" className="link" onClick={resetAdvance}>
+                      Reset advance
+                    </button>
+                  </>
+                )}
+                {outsideView && (
+                  <p className="cloth-advance-outside" role="status">
+                    The pattern is outside the camera view at this advance. Reset the advance or
+                    enter a smaller distance.
+                  </p>
+                )}
+                <p className="cloth-advance-caveat">
+                  A cloth advance assumes the new section is flat; a fold or drape breaks 1:1.
+                </p>
+                <p className="cloth-advance-caveat">
+                  The accuracy figure stays about the marker. A manual advance is only as good as
+                  the measured distance and can accumulate drift.
+                </p>
               </div>
             </>
           }
