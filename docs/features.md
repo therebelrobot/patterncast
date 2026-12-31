@@ -177,7 +177,7 @@ fingerprint, who holds the pattern, and what happens when one of three peers lea
 
 **The work.** [#62](https://github.com/therebelrobot/patterncast/issues/62) — a desktop role for
 pattern prep and camera setup, a session-only pattern handoff, and a room lifecycle for three
-peers.
+peers. The design note is [`third-desktop.md`](third-desktop.md).
 
 **Exit criteria.** The design note is agreed; a third desktop joins without weakening the
 fingerprint check; stitching, layers and scale can be done on it and handed to the cast; the rig

@@ -123,7 +123,8 @@ the room, so switching the relay off switches the whole bill off.
 ## Not done here
 
 - **A third peer in the room.** The two-peer cap and the single-use promise are what this design
-  built. A shared desktop role is explored in
+  built. A shared desktop role is designed in
+  [`third-desktop.md`](third-desktop.md) for
   [#62](https://github.com/therebelrobot/patterncast/issues/62); if it lands, the cap, the
   `pairedAt` rule and the admission path all have to be restated.
 - **In-app QR scanning.** Deliberate; see above.
