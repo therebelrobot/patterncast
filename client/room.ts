@@ -3,19 +3,26 @@ import { deriveRoom } from '../shared/ticket'
 
 /**
  * The room socket: one WebSocket to the signalling Worker, and the `hello` handshake that tells
- * the other device who is on the end.
+ * the other devices who is on the end.
  *
- * This module knows nothing about WebRTC. It carries `signal` frames between the two peers and
- * nothing else; `#7` hands it an offer and an answer. The Worker never reads them.
+ * This module knows nothing about WebRTC. It carries addressed `signal` frames between peers and
+ * nothing else; the Worker routes them on the top-level `to` peer id and never reads their
+ * payloads.
  */
 
+/** A peer notice: which role and which per-session peer id joined or left. */
+export interface PeerNotice {
+  readonly role: Role
+  readonly peer: string
+}
+
 export interface RoomEvents {
-  /** The other device arrived or left. `joined` is also when each side re-sends its hello. */
-  onPeer(event: 'joined' | 'left'): void
-  /** The other device said who it is. Verified against the ticket by the caller, not here. */
-  onHello(hello: { role: Role; fingerprint: string }): void
-  /** An opaque signalling frame, already parsed. */
-  onSignal?(payload: unknown): void
+  /** Another device arrived or left. `joined` is also when each side re-sends its hello. */
+  onPeer(event: 'joined' | 'left', notice: PeerNotice): void
+  /** Another device said who it is. Verified against the ticket by the caller, not here. */
+  onHello(hello: { role: Role; fingerprint: string; peer: string }): void
+  /** An opaque signalling frame, already parsed, and the peer id the Worker stamped on it. */
+  onSignal?(payload: unknown, from: string | null): void
   /** The socket is gone, with a reason fit to show a person. */
   onClosed(reason: string): void
   /**
@@ -28,6 +35,8 @@ export interface RoomEvents {
 }
 
 export interface RoomSession {
+  /** This socket's per-session routing id; gone when the socket closes. */
+  readonly peer: string
   send(message: SignalMessage): void
   close(): void
 }
@@ -37,6 +46,18 @@ export interface ConnectOptions extends RoomEvents {
   code: string
   role: Role
   fingerprint: string
+  /** Override the random per-session peer id (tests use this). */
+  peer?: string
+}
+
+function isRole(value: unknown): value is Role {
+  return value === 'rig' || value === 'handheld' || value === 'desktop'
+}
+
+function randomPeerId(): string {
+  if (typeof crypto.randomUUID === 'function') return crypto.randomUUID()
+  const bytes = crypto.getRandomValues(new Uint8Array(16))
+  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('')
 }
 
 /** Opens the room and sends its hello. Throws only if the code cannot name a room. */
@@ -44,14 +65,18 @@ export async function connectRoom(options: ConnectOptions): Promise<RoomSession>
   const room = await deriveRoom(options.code)
   if (!room) throw new Error('That code is not a pairing code.')
 
+  const peer = options.peer ?? randomPeerId()
   const base = options.signalUrl.replace(/\/+$/, '').replace(/^http/, 'ws')
-  const socket = new WebSocket(`${base}/room/${room}?code=${encodeURIComponent(options.code)}`)
+  const socket = new WebSocket(
+    `${base}/room/${room}?code=${encodeURIComponent(options.code)}&role=${options.role}&peer=${encodeURIComponent(peer)}`
+  )
 
   const hello: SignalMessage = {
     type: 'hello',
     room,
     role: options.role,
-    fingerprint: options.fingerprint
+    fingerprint: options.fingerprint,
+    peer
   }
 
   const sendHello = (): void => {
@@ -71,22 +96,37 @@ export async function connectRoom(options: ConnectOptions): Promise<RoomSession>
     } catch {
       return
     }
+    if (!message || typeof message !== 'object') return
     switch (message.type) {
       case 'peer-joined':
         // The peer may have joined before our first hello reached anyone, so say it again.
         sendHello()
-        options.onPeer('joined')
+        options.onPeer('joined', {
+          // Old test doubles omit the role; treat a bare notice as the rig joining, as before.
+          role: isRole(message.role) ? message.role : 'rig',
+          peer: typeof message.peer === 'string' ? message.peer : ''
+        })
         break
       case 'peer-left':
-        options.onPeer('left')
+        options.onPeer('left', {
+          role: isRole(message.role) ? message.role : 'rig',
+          peer: typeof message.peer === 'string' ? message.peer : ''
+        })
         break
       case 'hello':
-        if (message.role !== 'rig' && message.role !== 'handheld') return
+        if (!isRole(message.role)) return
         if (typeof message.fingerprint !== 'string') return
-        options.onHello({ role: message.role, fingerprint: message.fingerprint })
+        options.onHello({
+          role: message.role,
+          fingerprint: message.fingerprint,
+          peer: typeof message.peer === 'string' ? message.peer : ''
+        })
         break
       case 'signal':
-        options.onSignal?.(message.payload)
+        options.onSignal?.(
+          message.payload,
+          typeof message.from === 'string' ? message.from : null
+        )
         break
       case 'error':
         options.onClosed(message.reason)
@@ -120,6 +160,7 @@ export async function connectRoom(options: ConnectOptions): Promise<RoomSession>
   })
 
   return {
+    peer,
     send(message) {
       if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify(message))
     },

@@ -1,7 +1,7 @@
-import type { SignalMessage } from '../../shared/protocol'
+import type { Role } from '../../shared/protocol'
 import { TICKET_TTL_MS, deriveRoom } from '../../shared/ticket'
 import { closeFrame } from './close'
-import { MAX_PEERS, RECORD_KEY, admit, reserveTurn } from './roomGate'
+import { RECORD_KEY, ROLES, admit, reserveTurn } from './roomGate'
 import type { RoomRecord } from './roomGate'
 import { iceServers } from './turn'
 import type { TurnEnv } from './turn'
@@ -9,9 +9,11 @@ import type { TurnEnv } from './turn'
 /**
  * The signalling Worker.
  *
- * Its whole job is to let two devices find each other and exchange SDP/ICE, then get out of the
- * way. It **never reads a frame** — it forwards every message verbatim to the room's other socket,
- * and emits bare presence notices from connection events. It holds no state that outlives a room.
+ * Its whole job is to let the room's devices find each other and exchange SDP/ICE, then get out of
+ * the way. It **never reads SDP, ICE, hello or pattern payloads** — it reads only the top-level
+ * routing envelope (`type` and `to`) to deliver an addressed `signal` to one peer, broadcasts
+ * everything else verbatim, and emits presence notices with the role and peer id from the socket's
+ * own attachment. It holds no state that outlives a room.
  *
  * The room is not a name a client picks: it is `deriveRoom(code)`, and the Worker recomputes it, so
  * a room exists only where a code names it (`shared/ticket.ts`). Authentication is still not done
@@ -64,33 +66,46 @@ const MAX_FRAME_BYTES = 64 * 1024
 const RATE_WINDOW_MS = 10_000
 const RATE_MAX_MESSAGES = 120
 
-const PEER_JOINED: SignalMessage = { type: 'peer-joined' }
-const PEER_LEFT: SignalMessage = { type: 'peer-left' }
-
-/** One socket's message window. Stored on the socket so one peer cannot spend another's budget. */
-interface RateWindow {
+/** One socket's message window plus the routing identity it was admitted with. */
+interface SocketAttachment {
   readonly start: number
   readonly count: number
+  readonly role: Role
+  readonly peer: string
+}
+
+/** The socket's attachment, or null when it never had one (it should always have one). */
+function attachmentOf(ws: WebSocket): SocketAttachment | null {
+  const stored = ws.deserializeAttachment() as Partial<SocketAttachment> | null
+  if (!stored || typeof stored.role !== 'string' || typeof stored.peer !== 'string') return null
+  return stored as SocketAttachment
 }
 
 /**
  * Whether this socket may send one more frame in its own window.
  *
- * The counter lives in the socket's attachment rather than on the Durable Object: a room holds two
- * peers, and the object hibernates between messages, so a shared in-memory counter would both punish
- * the innocent peer for a flood and lose its place on wake. The attachment travels with the socket
- * through hibernation.
+ * The counter lives in the socket's attachment rather than on the Durable Object: the object
+ * hibernates between messages, so a shared in-memory counter would both punish an innocent peer
+ * for a flood and lose its place on wake. The attachment also carries the role and peer id from
+ * the join query, which travel with the socket through hibernation and are gone when it closes.
  */
 function withinRateLimit(ws: WebSocket, now: number): boolean {
-  const stored = ws.deserializeAttachment() as RateWindow | null
-  const current: RateWindow =
+  const stored = ws.deserializeAttachment() as Partial<SocketAttachment> | null
+  const current: SocketAttachment =
     stored &&
     typeof stored.start === 'number' &&
     typeof stored.count === 'number' &&
+    typeof stored.role === 'string' &&
+    typeof stored.peer === 'string' &&
     now - stored.start <= RATE_WINDOW_MS
-      ? stored
-      : { start: now, count: 0 }
-  const next: RateWindow = { start: current.start, count: current.count + 1 }
+      ? (stored as SocketAttachment)
+      : {
+          start: now,
+          count: 0,
+          role: (stored?.role as Role | undefined) ?? 'handheld',
+          peer: typeof stored?.peer === 'string' ? stored.peer : ''
+        }
+  const next: SocketAttachment = { ...current, count: current.count + 1 }
   ws.serializeAttachment(next)
   return next.count <= RATE_MAX_MESSAGES
 }
@@ -127,10 +142,23 @@ export class Room {
       return new Response('expected a websocket upgrade', { status: 426 })
     }
 
+    const url = new URL(request.url)
+    const roleParam = url.searchParams.get('role') ?? ''
+    const peer = url.searchParams.get('peer') ?? ''
+    const role = ROLES.includes(roleParam as Role) ? (roleParam as Role) : null
+    // Role and peer id are routing and slot accounting, never authentication: the fingerprint
+    // approval between devices is what actually admits one.
+    if (!role || peer.length === 0 || peer.length > 128) {
+      return new Response('role and peer required', { status: 400 })
+    }
+
     const now = Date.now()
     const record = await this.ctx.storage.get<RoomRecord>(RECORD_KEY)
     const existing = this.ctx.getWebSockets()
-    const permitted = admit(record, existing.length, now)
+    const present = existing
+      .map((socket) => attachmentOf(socket)?.role)
+      .filter((value): value is Role => value !== undefined)
+    const permitted = admit(record, present, role, now)
     if (!permitted.ok) {
       return new Response(permitted.reason, { status: permitted.status })
     }
@@ -140,22 +168,27 @@ export class Room {
     const server = pair[1]
 
     this.ctx.acceptWebSocket(server)
-    for (const peer of existing) {
-      peer.send(JSON.stringify(PEER_JOINED))
+    server.serializeAttachment({ start: now, count: 0, role, peer } satisfies SocketAttachment)
+    for (const socket of existing) {
+      try {
+        socket.send(JSON.stringify({ type: 'peer-joined', role, peer }))
+      } catch {
+        // The peer is going away; its own close handler turns the failure into a peer-left.
+      }
     }
 
     if (permitted.opensWindow) {
       await this.ctx.storage.put(RECORD_KEY, { openedAt: now })
       await this.ctx.storage.setAlarm(now + TICKET_TTL_MS)
-    } else if (record) {
-      // The second peer: the pairing is spent.
+    } else if (role === 'handheld' && record && record.pairedAt === undefined) {
+      // The handheld joining the rig: the pairing is spent. A desktop never changes the record.
       await this.ctx.storage.put(RECORD_KEY, { ...record, pairedAt: now })
     }
 
     return new Response(null, { status: 101, webSocket: client })
   }
 
-  /** Relay every frame, unread, to the room's other sockets — after the abuse guards. */
+  /** Route an addressed signal to one peer, or relay everything else verbatim — after the guards. */
   async webSocketMessage(ws: WebSocket, message: ArrayBuffer | string): Promise<void> {
     const bytes =
       typeof message === 'string'
@@ -171,6 +204,39 @@ export class Room {
       return
     }
 
+    const sender = attachmentOf(ws)
+    if (typeof message === 'string') {
+      let parsed: unknown
+      try {
+        parsed = JSON.parse(message)
+      } catch {
+        parsed = undefined
+      }
+      if (parsed && typeof parsed === 'object' && (parsed as { type?: unknown }).type === 'signal') {
+        const envelope = parsed as { to?: unknown; payload?: unknown }
+        // An addressed signal goes to one peer and nowhere else. A malformed one is dropped rather
+        // than broadcast, so no peer sees another peer's SDP or ICE.
+        if (typeof envelope.to !== 'string' || envelope.to.length === 0) return
+        const target = this.ctx
+          .getWebSockets()
+          .find((peer) => peer !== ws && attachmentOf(peer)?.peer === envelope.to)
+        if (!target) return
+        try {
+          target.send(
+            JSON.stringify({
+              type: 'signal',
+              from: sender?.peer ?? '',
+              to: envelope.to,
+              payload: envelope.payload
+            })
+          )
+        } catch {
+          // The target is going away; its own close handler turns the failure into a peer-left.
+        }
+        return
+      }
+    }
+
     for (const peer of this.ctx.getWebSockets()) {
       if (peer === ws) continue
       try {
@@ -182,10 +248,17 @@ export class Room {
   }
 
   async webSocketClose(ws: WebSocket, code: number, reason: string): Promise<void> {
+    const leaving = attachmentOf(ws)
     for (const peer of this.ctx.getWebSockets()) {
       if (peer === ws) continue
       try {
-        peer.send(JSON.stringify(PEER_LEFT))
+        peer.send(
+          JSON.stringify({
+            type: 'peer-left',
+            role: leaving?.role ?? 'handheld',
+            peer: leaving?.peer ?? ''
+          })
+        )
       } catch {
         // Already gone; nothing to tell.
       }

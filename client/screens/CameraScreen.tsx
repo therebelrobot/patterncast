@@ -1,13 +1,18 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import type { PairingTicket } from '../../shared/protocol'
+import { shortFingerprint } from '../../shared/ticket'
 import { CastStage } from '../components/CastStage'
 import { SourceSheet } from '../components/SourceSheet'
 import { listCameras, openCamera, type CameraDevice, type CameraHandle } from '../camera'
 import { useImmersive } from '../immersive'
 import {
+  approveDesktop,
+  denyDesktop,
+  dismissDesktopPattern,
   pairingRetryable,
   startRig,
   stop as stopSession,
+  takeDesktopPattern,
   useSession,
   type SessionState
 } from '../session'
@@ -34,6 +39,7 @@ export function CameraScreen({
   calibration = PRINTED_CALIBRATION,
   ticket,
   onTicketUsed,
+  onPattern,
   onOpenPattern,
   immersive,
   onImmersive,
@@ -48,6 +54,8 @@ export function CameraScreen({
   /** A `#/pair` link waiting to be consumed inside Cast. */
   readonly ticket: PairingTicket | null
   readonly onTicketUsed: () => void
+  /** Adopt a pattern received from a desktop handoff. */
+  readonly onPattern: (pattern: Pattern | null) => void
   readonly onOpenPattern: () => void
   /** The Cast step is filling the screen. Owned by the app shell, which hides its chrome. */
   readonly immersive: boolean
@@ -162,6 +170,7 @@ export function CameraScreen({
           pattern={pattern}
           unit={unit}
           calibration={calibration}
+          onPattern={onPattern}
           immersive={immersive}
           onToggleImmersive={controls.toggle}
         />
@@ -496,6 +505,7 @@ function RemoteStage({
   pattern,
   unit,
   calibration,
+  onPattern,
   immersive,
   onToggleImmersive
 }: {
@@ -503,9 +513,18 @@ function RemoteStage({
   readonly pattern: Pattern | null
   readonly unit: UnitSystem
   readonly calibration: Calibration
+  readonly onPattern: (pattern: Pattern | null) => void
   readonly immersive: boolean
   readonly onToggleImmersive: () => void
 }) {
+  // With no pattern loaded, a validated desktop handoff is adopted directly.
+  useEffect(() => {
+    if (session.role === 'handheld' && session.pendingHandoff && pattern === null) {
+      const next = takeDesktopPattern()
+      if (next) onPattern(next)
+    }
+  }, [session.role, session.pendingHandoff, pattern, onPattern])
+
   return (
     <>
       {session.remote ? (
@@ -527,18 +546,92 @@ function RemoteStage({
         </div>
       )}
 
-      <p className="pair-state joined" role="status">
-        {session.verification === 'auto'
-          ? 'Paired. The rig’s fingerprint matches the one in the link.'
-          : 'Paired. You confirmed the rig’s fingerprint.'}
-      </p>
-
-      {!pattern && (
-        <p className="note">
-          The rig&rsquo;s view is live, but this device has no pattern. Open one on the{' '}
-          <strong>Pattern</strong> step to overlay it.
+      <div className="remote-overlays">
+        <p className="pair-state joined" role="status">
+          {session.verification === 'auto'
+            ? 'Paired. The rig’s fingerprint matches the one in the link.'
+            : 'Paired. You confirmed the rig’s fingerprint.'}
         </p>
-      )}
+
+        {session.desktopStatus === 'pending' && session.desktopFingerprint && (
+          <div className="pair-confirm">
+            <p className="pair-lead">
+              A desktop wants to join this room. Compare these characters with the desktop screen,
+              then approve or deny it.
+            </p>
+            <p className="pair-compare">
+              Desktop <strong>{shortFingerprint(session.desktopFingerprint) ?? 'unknown'}</strong>
+            </p>
+            <p className="pair-fingerprint">
+              This handheld{' '}
+              <strong>
+                {session.ownFingerprint ? shortFingerprint(session.ownFingerprint) ?? 'unknown' : '—'}
+              </strong>
+            </p>
+            <div className="pair-actions">
+              <button type="button" className="primary" onClick={approveDesktop}>
+                Approve desktop
+              </button>
+              <button type="button" className="secondary" onClick={denyDesktop}>
+                Deny
+              </button>
+            </div>
+          </div>
+        )}
+
+        {session.desktopStatus === 'approved' && (
+          <p className="pair-state" role="status">
+            Desktop approved. Connecting…
+          </p>
+        )}
+        {session.desktopStatus === 'connected' && (
+          <p className="pair-state joined" role="status">
+            Desktop connected.
+          </p>
+        )}
+        {session.desktopStatus === 'disconnected' && (
+          <p className="pair-state left" role="status">
+            Desktop disconnected.
+          </p>
+        )}
+
+        {session.pendingHandoff && pattern !== null && (
+          <div className="pair-confirm">
+            <p className="pair-lead">
+              The desktop sent a pattern: <strong>{session.pendingHandoff.name}</strong>. Use it in
+              place of the current pattern?
+            </p>
+            <div className="pair-actions">
+              <button
+                type="button"
+                className="primary"
+                onClick={() => {
+                  const next = takeDesktopPattern()
+                  if (next) onPattern(next)
+                }}
+              >
+                Use desktop pattern
+              </button>
+              <button type="button" className="secondary" onClick={dismissDesktopPattern}>
+                Keep current
+              </button>
+            </div>
+          </div>
+        )}
+
+        {session.handoffReason && (
+          <p className="note error" role="alert">
+            {session.handoffReason}
+          </p>
+        )}
+
+        {!pattern && (
+          <p className="note">
+            The rig&rsquo;s view is live, but this device has no pattern. Open one on the{' '}
+            <strong>Pattern</strong> step to overlay it.
+          </p>
+        )}
+      </div>
     </>
   )
 }

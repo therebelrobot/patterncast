@@ -19,8 +19,18 @@ async function shoot(page: Page, name: string): Promise<void> {
 
 const steps = (page: Page) => page.getByRole('navigation', { name: 'Steps' })
 
+const SHAPE_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="100mm" height="100mm" viewBox="0 0 100 100">
+  <path d="M0 0 H100 V100 H0 Z" />
+</svg>`
+
 test('focus stays on the chosen source when the immersive controls go idle', async ({ page }) => {
   await page.goto('/app/')
+  await page.locator('input[type="file"]').setInputFiles({
+    name: 'square.svg',
+    mimeType: 'image/svg+xml',
+    buffer: Buffer.from(SHAPE_SVG)
+  })
+  await expect(page.getByText('Pattern ready · true size known')).toBeVisible()
   await steps(page).getByRole('button', { name: 'Cast', exact: true }).click()
   await page.getByRole('button', { name: 'Fullscreen', exact: true }).click()
   const cast = page.locator('section.cast')

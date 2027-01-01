@@ -1782,6 +1782,8 @@ header p {
 
 .pair .primary,
 .pair .secondary,
+.cast .pair-confirm .primary,
+.cast .pair-confirm .secondary,
 .pair-notice .primary,
 .pair-notice .secondary,
 .cast-lost .primary,
@@ -1795,6 +1797,7 @@ header p {
 }
 
 .pair .primary,
+.cast .pair-confirm .primary,
 .pair-notice .primary,
 .cast-lost .primary {
   border: 1px solid var(--ink);
@@ -1804,6 +1807,7 @@ header p {
 }
 
 .pair .secondary,
+.cast .pair-confirm .secondary,
 .pair-notice .secondary,
 .cast-lost .secondary {
   border: 1px solid var(--line);
@@ -2564,6 +2568,36 @@ header p {
 .cast.immersive .note,
 .cast.immersive .camera-picker {
   display: none;
+}
+
+/* Remote cast prompts and statuses sit over the picture instead of under the stage. */
+.cast.full .remote-overlays,
+.cast.immersive .remote-overlays {
+  position: absolute;
+  top: calc(max(0.7rem, env(safe-area-inset-top)) + 4rem);
+  left: max(0.7rem, env(safe-area-inset-left));
+  right: max(0.7rem, env(safe-area-inset-right));
+  z-index: 16;
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  max-height: calc(100svh - 10rem);
+  overflow-y: auto;
+}
+
+.cast.full .remote-overlays > *,
+.cast.immersive .remote-overlays > * {
+  margin: 0;
+  padding: 0.75rem 0.9rem;
+  border-radius: 0.85rem;
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+}
+
+.cast.full .remote-overlays .note,
+.cast.immersive .remote-overlays .note {
+  display: block;
 }
 
 /* Floating source chrome sits at the top of the picture in every full-screen state. */

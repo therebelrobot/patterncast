@@ -1,21 +1,27 @@
+import type { Role } from '../../shared/protocol'
 import { TICKET_TTL_MS } from '../../shared/ticket'
 
 /**
  * Whether a room may admit another peer.
  *
  * Split out of the Durable Object so the rules that matter — the window, the single pairing, the
- * two-peer cap — can be tested against a clock instead of only through a live runtime.
+ * three-peer cap and the one-per-role slots — can be tested against a clock instead of only
+ * through a live runtime.
  */
 
-/** A rig and a handheld: two sockets, and no third. */
-export const MAX_PEERS = 2
+/** One rig, one handheld and one desktop: three sockets, and no fourth. */
+export const MAX_PEERS = 3
+
+/** The roles a room admits, at most one of each. */
+export const ROLES: readonly Role[] = ['rig', 'handheld', 'desktop']
 
 /**
  * The only thing a room keeps: when it opened, and when it paired.
  *
  * It is in storage rather than memory because hibernation would drop a field, and it is deleted by
  * an alarm at the end of the pairing window, so nothing outlives the room. Two timestamps — not a
- * code, a fingerprint, a frame or a user.
+ * code, a fingerprint, a frame or a user. Which roles are connected is socket state on each
+ * WebSocket's attachment, gone when the socket closes.
  */
 export interface RoomRecord {
   openedAt: number
@@ -38,21 +44,71 @@ export type Admission =
   | { ok: true; opensWindow: boolean }
   | { ok: false; status: number; reason: string }
 
-export function admit(record: RoomRecord | undefined, peers: number, now: number): Admission {
+/** The message a desktop gets when it joins before the pair exists or after either peer left. */
+export const WAIT_FOR_PAIR =
+  'Wait until the rig and handheld are connected, then join with their code.'
+
+/**
+ * Whether `joining` may enter a room whose currently connected roles are `present`.
+ *
+ * Rules (see `docs/third-desktop.md`, Decision 4):
+ * - the window opens on the rig's first join and never moves;
+ * - a room admits at most one of each role, and at most three sockets;
+ * - the handheld joins only after the rig, and spends the pairing (`pairedAt`);
+ * - a desktop joins only while the pair is connected, and never changes the record;
+ * - a peer that leaves does not reopen a paired room to a new rig or handheld.
+ */
+export function admit(
+  record: RoomRecord | undefined,
+  present: readonly Role[],
+  joining: Role,
+  now: number
+): Admission {
   // The window opens on the rig's first join and does not move. A device with a wrong clock cannot
   // extend it, because the clock here is the Worker's.
   if (record && now - record.openedAt >= TICKET_TTL_MS) {
     return { ok: false, status: 410, reason: 'pairing window closed' }
   }
-  // One rig and one handheld, once. A peer that leaves does not reopen the room: re-pairing is a
-  // new code, which is also what makes "single use" mean something.
-  if (record?.pairedAt !== undefined) {
-    return { ok: false, status: 409, reason: 'room already paired' }
+
+  const has = (role: Role): boolean => present.includes(role)
+
+  if (!record) {
+    // Only the rig opens a room. Anything else arriving first has no window to join.
+    if (joining !== 'rig') {
+      return { ok: false, status: 409, reason: 'wait for the rig to open the room' }
+    }
+    return { ok: true, opensWindow: true }
   }
-  if (peers >= MAX_PEERS) {
+
+  if (present.length >= MAX_PEERS) {
     return { ok: false, status: 409, reason: 'room is full' }
   }
-  return { ok: true, opensWindow: record === undefined }
+  // One of each role: a second socket claiming a role already present is refused as a full room.
+  if (has(joining)) {
+    return { ok: false, status: 409, reason: 'room is full' }
+  }
+
+  if (record.pairedAt !== undefined) {
+    if (joining === 'desktop') {
+      if (!has('rig') || !has('handheld')) {
+        return { ok: false, status: 409, reason: WAIT_FOR_PAIR }
+      }
+      return { ok: true, opensWindow: false }
+    }
+    return { ok: false, status: 409, reason: 'room already paired' }
+  }
+
+  // The window is open but the room has not paired yet.
+  if (joining === 'rig') {
+    // The rig may rejoin while the room is still unpaired, but not beside another peer.
+    if (present.length > 0) return { ok: false, status: 409, reason: 'room is full' }
+    return { ok: true, opensWindow: false }
+  }
+  if (joining === 'handheld') {
+    if (!has('rig')) return { ok: false, status: 409, reason: 'wait for the rig to open the room' }
+    return { ok: true, opensWindow: false }
+  }
+  return { ok: false, status: 409, reason: WAIT_FOR_PAIR }
 }
 
 export type TurnReservation =

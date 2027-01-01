@@ -1,3 +1,4 @@
+import type { Role } from '../shared/protocol'
 import type { Identity } from './identity'
 
 /**
@@ -18,6 +19,8 @@ export type SignalEnvelope =
   | { kind: 'offer'; sdp: string }
   | { kind: 'answer'; sdp: string }
   | { kind: 'candidate'; candidate: RTCIceCandidateInit | null }
+  | { kind: 'approve' }
+  | { kind: 'deny' }
 
 /** Validates an untrusted `signal` payload. Anything malformed is dropped, never half-used. */
 export function readEnvelope(payload: unknown): SignalEnvelope | null {
@@ -33,6 +36,8 @@ export function readEnvelope(payload: unknown): SignalEnvelope | null {
       return { kind: 'candidate', candidate: candidate as RTCIceCandidateInit }
     }
   }
+  if (record.kind === 'approve') return { kind: 'approve' }
+  if (record.kind === 'deny') return { kind: 'deny' }
   return null
 }
 
@@ -156,18 +161,20 @@ export interface LinkHandlers {
   readonly onRemoteStream: (stream: MediaStream) => void
   readonly onConnectionState: (state: RTCPeerConnectionState) => void
   readonly onTransport: (transport: Transport) => void
+  /** A data channel opened by either side (the desktop pattern handoff). */
+  readonly onDataChannel?: (channel: RTCDataChannel) => void
 }
 
 export interface LinkOptions extends LinkHandlers {
-  readonly role: 'rig' | 'handheld'
+  readonly role: Role
   readonly identity: Identity
   readonly iceServers: readonly RTCIceServer[]
   readonly send: (payload: SignalEnvelope) => void
 }
 
 export interface PeerLink {
-  /** Rig: attach the camera and send an offer. */
-  offer(stream: MediaStream): Promise<void>
+  /** Rig: attach the camera and send an offer. Desktop: open the pattern data channel and offer. */
+  offer(stream?: MediaStream): Promise<void>
   /** Handheld: set the (already verified) offer and send an answer. */
   answer(sdp: string): Promise<void>
   /** Handheld: accept the rig's answer. */
@@ -194,6 +201,10 @@ export function createLink(options: LinkOptions): PeerLink {
   pc.addEventListener('track', (event) => {
     const stream = event.streams[0] ?? new MediaStream([event.track])
     options.onRemoteStream(stream)
+  })
+
+  pc.addEventListener('datachannel', (event) => {
+    options.onDataChannel?.(event.channel)
   })
 
   pc.addEventListener('connectionstatechange', () => {
@@ -231,20 +242,30 @@ export function createLink(options: LinkOptions): PeerLink {
 
   return {
     async offer(stream) {
-      if (options.role !== 'rig') throw new Error('only the rig offers')
-      for (const track of stream.getVideoTracks()) {
-        // Thin pattern lines, not smooth motion: tell the encoder what to protect.
-        track.contentHint = 'detail'
-        const sender = pc.addTrack(track, stream)
-        try {
-          const parameters = sender.getParameters()
-          parameters.encodings = parameters.encodings?.length
-            ? parameters.encodings.map((encoding) => ({ ...encoding, maxBitrate: 2_500_000 }))
-            : [{ maxBitrate: 2_500_000 }]
-          await sender.setParameters(parameters)
-        } catch {
-          // Not every browser allows this; the default bitrate is still usable.
+      if (options.role === 'handheld') throw new Error('only the rig or desktop offers')
+      if (options.role === 'rig' && stream) {
+        for (const track of stream.getVideoTracks()) {
+          // Thin pattern lines, not smooth motion: tell the encoder what to protect.
+          track.contentHint = 'detail'
+          const sender = pc.addTrack(track, stream)
+          try {
+            const parameters = sender.getParameters()
+            parameters.encodings = parameters.encodings?.length
+              ? parameters.encodings.map((encoding) => ({ ...encoding, maxBitrate: 2_500_000 }))
+              : [{ maxBitrate: 2_500_000 }]
+            await sender.setParameters(parameters)
+          } catch {
+            // Not every browser allows this; the default bitrate is still usable.
+          }
         }
+      }
+      if (options.role === 'desktop') {
+        // A browser without a usable data channel can still prepare, but cannot send.
+        if (typeof pc.createDataChannel !== 'function') {
+          throw new Error('This browser cannot open a data channel to send the pattern.')
+        }
+        const channel = pc.createDataChannel('pattern', { ordered: true })
+        options.onDataChannel?.(channel)
       }
       const offer = await pc.createOffer()
       await pc.setLocalDescription(offer)

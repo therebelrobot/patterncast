@@ -2,23 +2,24 @@
  * The vocabulary shared by the client and the signalling Worker.
  *
  * The Worker treats every frame as opaque: it forwards SDP and ICE candidates without reading
- * them. `peer-joined` / `peer-left` carry no role — the Worker emits them from connection events
- * and never reads a frame — so a peer's role travels in the relayed `hello` instead.
+ * them. It reads only the top-level routing envelope it needs (`type` and `to`), and stamps the
+ * sender's `from` peer id from the socket's own attachment. `peer-joined` / `peer-left` carry the
+ * peer's role and peer id from that attachment, never from a frame.
  *
  * Authentication is not the Worker's job — it is the pairing ticket, checked out of band by the
  * two devices themselves.
  */
 
-/** One message on the room WebSocket. The server only ever looks at `type` and the room. */
+/** One message on the room WebSocket. The server only ever looks at `type` and `to`. */
 export type SignalMessage =
-  | { type: 'hello'; room: string; role: Role; fingerprint: string }
-  | { type: 'peer-joined' }
-  | { type: 'peer-left' }
-  | { type: 'signal'; payload: unknown }
+  | { type: 'hello'; room: string; role: Role; fingerprint: string; peer?: string }
+  | { type: 'peer-joined'; role?: Role; peer?: string }
+  | { type: 'peer-left'; role?: Role; peer?: string }
+  | { type: 'signal'; to: string; from?: string; payload: unknown }
   | { type: 'error'; reason: string }
 
-/** Which end of the rig a device is. Assignable, not fixed to a particular device. */
-export type Role = 'rig' | 'handheld'
+/** Which end of the room a device is. Assignable, not fixed to a particular device. */
+export type Role = 'rig' | 'handheld' | 'desktop'
 
 /**
  * What a pairing link or QR carries. The code is the *capability* — holding it gets you into the

@@ -52,17 +52,29 @@ let lastLayerView: {
   readonly state: Record<string, boolean>
 } | null = null
 
+/** Drops the module-level file and layer state kept across tab switches (used after a desktop send). */
+export function forgetOpened(): void {
+  lastOpened = null
+  lastLayerView = null
+}
+
 export function IngestScreen({
   pattern,
   unit,
   onPattern,
-  onContinue
+  onContinue,
+  continueLabel = 'Continue to calibrate →',
+  continueHint,
+  continueHelper = 'Open either section to adjust and re-preview before calibrating.'
 }: {
   readonly pattern: Pattern | null
   /** The unit the person reads lengths in; the overlap is typed in it. */
   readonly unit: UnitSystem
   readonly onPattern: (pattern: Pattern | null) => void
   readonly onContinue: () => void
+  readonly continueLabel?: string
+  readonly continueHint?: string
+  readonly continueHelper?: string
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const [file, setFile] = useState<OpenedFile | null>(lastOpened)
@@ -692,17 +704,16 @@ export function IngestScreen({
 
           {pattern && (
             <>
-              <p className="pattern-helper">
-                Open either section to adjust and re-preview before calibrating.
-              </p>
+              {continueHelper && <p className="pattern-helper">{continueHelper}</p>}
               <button
                 type="button"
                 className="pattern-continue"
                 disabled={busy !== null}
                 onClick={onContinue}
               >
-                Continue to calibrate →
+                {continueLabel}
               </button>
+              {continueHint && <p className="hint">{continueHint}</p>}
             </>
           )}
         </div>

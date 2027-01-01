@@ -77,8 +77,7 @@ test('an expired rig ticket releases the stopped camera and Cast opens the local
   expect(acquired.slice(0, -1).every((tracks) => tracks[0] === 'ended')).toBe(true)
   expect(acquired.at(-1)).toEqual(['live'])
 
-  await steps(page).getByRole('button', { name: 'Cast', exact: true }).click()
-  await expect(page.locator('.cast-source > span').first()).toHaveText('This device’s camera')
+  await expect(page.locator('.cast-source-pill')).toHaveText('This device’s camera')
   await expect(page.getByText('This device is the rig')).toHaveCount(0)
   await page.waitForFunction(() => {
     const video = document.querySelector<HTMLVideoElement>('video.camera')
