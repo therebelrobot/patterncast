@@ -139,7 +139,7 @@ async function openLiveHandheld(
   await page.getByRole('button', { name: 'This device is in my hand' }).click()
   await page.getByLabel('Pairing code from the rig').fill(generateCode())
   await page.getByRole('button', { name: 'Connect', exact: true }).click()
-  await page.getByRole('button', { name: 'It matches' }).click()
+  await page.getByRole('button', { name: 'They match — connect' }).click()
   await expect(page.locator('.pair-state')).toContainText('Paired. You confirmed the rig')
   await expect(page.getByRole('button', { name: 'Use this device alone' })).toBeVisible()
 
@@ -191,13 +191,13 @@ test('handheld code entry and confirmation keep Use this device alone', async ({
   await page.getByLabel('Pairing code from the rig').fill(generateCode())
   await page.getByRole('button', { name: 'Connect', exact: true }).click()
 
-  await expect(page.getByRole('button', { name: 'It matches' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'They match — connect' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Use this device alone' })).toBeVisible()
   await shoot(page, '144-handheld-confirm-390x844')
 
   await page.getByRole('button', { name: 'Use this device alone' }).click()
   await expect(page.locator('.cast-source > span').first()).toHaveText('This device’s camera')
-  await expect(page.getByRole('button', { name: 'It matches' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'They match — connect' })).toHaveCount(0)
   await expect(page.locator('video.camera')).toBeVisible()
 })
 

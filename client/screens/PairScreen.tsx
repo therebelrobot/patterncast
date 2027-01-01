@@ -3,7 +3,6 @@ import type { PairingTicket } from '../../shared/protocol'
 import { formatCode, shortFingerprint } from '../../shared/ticket'
 import { SIGNAL_URL } from '../config'
 import { qrPath } from '../qr'
-import { transportLabel } from '../rtc'
 import {
   confirmPeer,
   joinWithCode,
@@ -48,6 +47,7 @@ export function PairScreen({
   const session = useSession()
   const [codeInput, setCodeInput] = useState('')
   const [copied, setCopied] = useState(false)
+  const [linkFallbackOpen, setLinkFallbackOpen] = useState(false)
   const [now, setNow] = useState(() => Date.now())
   const autoStarted = useRef<string | null>(null)
 
@@ -87,6 +87,8 @@ export function PairScreen({
     <section className="pair">
       {session.role === null && handheldEntry && (
         <>
+          <PairTopBar title="Cast · Pairing" chip="HANDHELD" onBack={onCancelHandheld} />
+          <HandheldHeading />
           <HandheldForm
             code={codeInput}
             onChange={setCodeInput}
@@ -99,15 +101,13 @@ export function PairScreen({
             <button type="button" className="secondary" onClick={onUseAlone}>
               Use this device alone
             </button>
-            <button type="button" className="link" onClick={onCancelHandheld}>
-              Back
-            </button>
           </div>
         </>
       )}
 
       {session.role === null && !handheldEntry && (
         <>
+          <PairTopBar title="Cast · Pairing" chip="HANDHELD" onBack={onBackToEntry} />
           <p className={`pair-state ${statusClass(session)}`} role="status">
             {session.error ?? 'Joining the rig…'}
           </p>
@@ -124,15 +124,19 @@ export function PairScreen({
           session={session}
           remaining={remaining}
           copied={copied}
+          linkFallbackOpen={linkFallbackOpen}
+          onLinkFallbackChange={setLinkFallbackOpen}
           onUseAlone={onUseAlone}
           onCopy={async () => {
             if (!session.link) return
             try {
               await navigator.clipboard.writeText(session.link)
               setCopied(true)
+              setLinkFallbackOpen(false)
               window.setTimeout(() => setCopied(false), 2_000)
             } catch {
-              // The link is in a selectable field; copying by hand still works.
+              // The link is in a selectable field; open it so copying by hand still works.
+              setLinkFallbackOpen(true)
             }
           }}
         />
@@ -151,16 +155,58 @@ export function PairScreen({
   )
 }
 
+function PairTopBar({
+  title,
+  chip,
+  onBack
+}: {
+  readonly title: string
+  readonly chip: 'RIG' | 'HANDHELD'
+  readonly onBack: () => void
+}) {
+  return (
+    <div className="pair-topbar">
+      <button type="button" className="pair-back" aria-label="Back" onClick={onBack}>
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path
+            d="M14.5 5.5 8 12l6.5 6.5"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.75"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </svg>
+      </button>
+      <span className="pair-topbar-title">{title}</span>
+      <span className="pair-chip">{chip}</span>
+    </div>
+  )
+}
+
+function HandheldHeading() {
+  return (
+    <>
+      <h2 className="pair-title">Pair with the rig</h2>
+      <p className="pair-lede">Type the code the rig is showing on its screen.</p>
+    </>
+  )
+}
+
 function RigPanel({
   session,
   remaining,
   copied,
+  linkFallbackOpen,
+  onLinkFallbackChange,
   onCopy,
   onUseAlone
 }: {
   readonly session: SessionState
   readonly remaining: number
   readonly copied: boolean
+  readonly linkFallbackOpen: boolean
+  readonly onLinkFallbackChange: (open: boolean) => void
   readonly onCopy: () => void
   readonly onUseAlone: () => void
 }) {
@@ -168,39 +214,79 @@ function RigPanel({
   const fingerprint = session.ticket?.fingerprint
   const qr = session.link ? qrPath(session.link) : null
   const showTicket = session.status === 'opening' || session.status === 'waiting'
+  const ticketVisible = showTicket && qr !== null && code !== undefined && fingerprint !== undefined
   // A new code would fail the same way: the Worker is unreachable or the context is insecure, so
   // offer the camera that still works instead of a dead retry.
   const retryable = pairingRetryable(session)
+  const busy =
+    session.status === 'opening' || session.status === 'waiting' || session.status === 'connecting'
 
   return (
     <>
-      {showTicket && qr && code && fingerprint && (
+      <PairTopBar title="Cast · Two devices" chip="RIG" onBack={onUseAlone} />
+
+      {showTicket && (
+        <>
+          <h2 className="pair-title">Point the handheld at this code.</h2>
+          <p className="pair-lede">
+            It holds the camera. You keep the live view and tools in your hand.
+          </p>
+        </>
+      )}
+
+      {ticketVisible && qr && code && fingerprint && (
         <div className="pair-ticket">
-          <div className="qr" aria-hidden="true">
-            <svg viewBox={`0 0 ${qr.size} ${qr.size}`} role="presentation">
-              <path d={qr.path} fill="#000000" />
-            </svg>
+          <div className="pair-qr-card">
+            <div className="qr" aria-hidden="true">
+              <svg viewBox={`0 0 ${qr.size} ${qr.size}`} role="presentation">
+                <path d={qr.path} fill="#000000" />
+              </svg>
+            </div>
           </div>
           <p className="pair-code">
-            <span className="pair-code-label">Code</span>
+            <span className="pair-code-label">Or type this code</span>
             <strong>{formatCode(code)}</strong>
           </p>
+          <div className="pair-meta">
+            <span className="pair-expiry">
+              {session.status === 'waiting'
+                ? `Expires in ${formatRemaining(remaining)}`
+                : 'One moment…'}
+            </span>
+            {retryable && (
+              <button type="button" className="pair-new-code" onClick={() => void startRig()}>
+                New code
+              </button>
+            )}
+          </div>
           <p className="pair-fingerprint">
             Rig fingerprint <strong>{shortFingerprint(fingerprint)}</strong>
           </p>
-          <p className="pair-expiry">
-            {session.status === 'waiting' ? `Expires in ${formatRemaining(remaining)}` : 'One moment…'}
-          </p>
-          <div className="pair-link">
-            <input readOnly value={session.link ?? ''} onFocus={(event) => event.currentTarget.select()} />
-            <button type="button" className="link" onClick={onCopy}>
-              {copied ? 'Copied' : 'Copy link'}
-            </button>
-          </div>
+          <button type="button" className={`pair-copy${copied ? ' copied' : ''}`} onClick={onCopy}>
+            {copied ? 'Copied' : 'Copy link'}
+          </button>
+          {session.link && (
+            <details
+              className="pair-link-more"
+              open={linkFallbackOpen}
+              onToggle={(event) => onLinkFallbackChange(event.currentTarget.open)}
+            >
+              <summary>Or paste the link by hand</summary>
+              <div className="pair-link">
+                <input
+                  readOnly
+                  aria-label="Pairing link"
+                  value={session.link}
+                  onFocus={(event) => event.currentTarget.select()}
+                />
+              </div>
+            </details>
+          )}
         </div>
       )}
 
       <p className={`pair-state ${statusClass(session)}`} role="status">
+        {busy && <span className="pair-spinner" aria-hidden="true" />}
         {rigMessage(session)}
       </p>
 
@@ -214,9 +300,11 @@ function RigPanel({
       <div className="pair-actions">
         {retryable ? (
           <>
-            <button type="button" className="primary" onClick={() => void startRig()}>
-              New code
-            </button>
+            {!ticketVisible && (
+              <button type="button" className="primary" onClick={() => void startRig()}>
+                New code
+              </button>
+            )}
             <button type="button" className="secondary" onClick={onUseAlone}>
               Use this device alone
             </button>
@@ -226,13 +314,13 @@ function RigPanel({
             Use this device alone
           </button>
         )}
-        <button type="button" className="link" onClick={onUseAlone}>
+        <button type="button" className="link pair-stop" onClick={onUseAlone}>
           Stop
         </button>
       </div>
 
       {showTicket && (
-        <p className="note">
+        <p className="pair-note">
           The code is a one-time key to the room and expires ten minutes after the rig opens it.
           What proves the two devices are really each other is the fingerprint, which travels in the
           link and never to the server.
@@ -261,28 +349,67 @@ function HandheldPanel({
   // stays away and the single-device fallback stays primary.
   const retry = failedOrEnded && retryable
   const canPairAgain = failedOrEnded && retryable
+  const comparing = session.status === 'confirm' && Boolean(session.peerFingerprint)
+  const busy = session.status === 'waiting' || session.status === 'connecting'
 
   return (
     <>
-      {session.status === 'confirm' && session.peerFingerprint && (
-        <div className="pair-confirm">
-          <p className="pair-lead">
-            This device reached a rig. Compare these eight characters with the rig&rsquo;s screen —
-            the code alone cannot carry the fingerprint, so your eyes have to.
+      <PairTopBar title="Cast · Pairing" chip="HANDHELD" onBack={onBack} />
+
+      {comparing && session.peerFingerprint && (
+        <>
+          <h2 className="pair-title">Do these eight characters match?</h2>
+          <p className="pair-lede">
+            The code got you into the room. This check proves which device you’re talking to.
           </p>
-          <p className="pair-compare">
-            <strong>{shortFingerprint(session.peerFingerprint) ?? 'unknown'}</strong>
+          <div className="pair-card">
+            <span className="pair-card-label">The rig’s screen should show</span>
+            <p className="pair-compare">
+              <strong>{groupFingerprint(session.peerFingerprint)}</strong>
+            </p>
+            <hr className="pair-card-rule" />
+            <p className="pair-card-note">
+              Eight characters are the rig’s fingerprint. They travel by eye — never through the
+              server.
+            </p>
+            <span className="pair-tag">Typed code path</span>
+          </div>
+          <p className="pair-lock">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <rect
+                x="5"
+                y="10.5"
+                width="14"
+                height="9"
+                rx="2"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.6"
+              />
+              <path
+                d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.6"
+              />
+            </svg>
+            After this, video is encrypted between the two devices.
           </p>
-          <div className="pair-actions">
+          <div className="pair-confirm-actions">
             <button type="button" className="primary" onClick={confirmPeer}>
-              It matches
+              They match — connect
             </button>
             <button type="button" className="secondary" onClick={rejectPeer}>
               That is not the rig
             </button>
           </div>
-        </div>
+          <p className="pair-reject-note">
+            Rejecting closes the connection and returns to the code screen.
+          </p>
+        </>
       )}
+
+      {session.status === 'idle' && <HandheldHeading />}
 
       {(session.status === 'idle' || retry) && (
         <HandheldForm code={code} onChange={onChange} onSubmit={() => void joinWithCode(code)} />
@@ -298,6 +425,7 @@ function HandheldPanel({
       )}
 
       <p className={`pair-state ${statusClass(session)}`} role="status">
+        {busy && <span className="pair-spinner" aria-hidden="true" />}
         {handheldMessage(session)}
       </p>
 
@@ -335,11 +463,6 @@ function HandheldPanel({
             <button type="button" className="secondary" onClick={onUseAlone}>
               Use this device alone
             </button>
-            {session.status !== 'confirm' && (
-              <button type="button" className="link" onClick={onBack}>
-                Back
-              </button>
-            )}
           </div>
         )
       )}
@@ -427,6 +550,14 @@ function handheldMessage(session: SessionState): string {
     default:
       return 'Type the code the rig is showing to connect.'
   }
+}
+
+/** The eight short-fingerprint characters in four pairs, as they are compared by eye. */
+function groupFingerprint(input: string): string {
+  const short = shortFingerprint(input)
+  if (!short) return 'unknown'
+  const chars = short.replace('-', '')
+  return chars.match(/.{1,2}/g)?.join(' ') ?? short
 }
 
 function formatRemaining(ms: number): string {
