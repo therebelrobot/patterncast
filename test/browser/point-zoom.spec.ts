@@ -93,7 +93,7 @@ async function openLiveCast(page: Page): Promise<void> {
   await page.getByRole('button', { name: 'This device is in my hand' }).click()
   await page.getByLabel('Pairing code from the rig').fill(generateCode())
   await page.getByRole('button', { name: 'Connect', exact: true }).click()
-  await page.getByRole('button', { name: 'It matches' }).click()
+  await page.getByRole('button', { name: 'They match — connect' }).click()
 
   // Hand the handheld a real video track as the rig's, then let the connection settle.
   await page.evaluate(async () => {

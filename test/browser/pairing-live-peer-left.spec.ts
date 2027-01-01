@@ -114,6 +114,7 @@ test('a handheld leaving a live cast stops the rig camera and closes the room', 
   await page.getByRole('button', { name: 'Source', exact: true }).click()
   await page.getByRole('button', { name: 'This device has the camera' }).click()
   await expect(page.locator('.pair-state')).toContainText('Streaming to the handheld.')
+  await expect(page.getByRole('button', { name: 'Use this device alone' })).toBeVisible()
 
   const streamIndex = await page.evaluate(() => {
     const streams = (window as unknown as { __streams?: MediaStream[] }).__streams ?? []
@@ -127,6 +128,8 @@ test('a handheld leaving a live cast stops the rig camera and closes the room', 
 
   await sockets[0]?.send(JSON.stringify({ type: 'peer-left' }))
   await expect(page.locator('.pair-state')).toContainText('The handheld left.')
+  await expect(page.getByRole('button', { name: 'Pair again' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Use this device alone' })).toBeVisible()
 
   await expect
     .poll(() =>
@@ -170,7 +173,7 @@ test('a rig leaving a live cast closes the handheld link and room', async ({ pag
   await page.getByRole('button', { name: 'This device is in my hand' }).click()
   await page.getByLabel('Pairing code from the rig').fill(generateCode())
   await page.getByRole('button', { name: 'Connect', exact: true }).click()
-  await page.getByRole('button', { name: 'It matches' }).click()
+  await page.getByRole('button', { name: 'They match — connect' }).click()
   await expect(page.locator('.pair-state')).toContainText('Paired. You confirmed the rig')
 
   await sockets[0]?.send(JSON.stringify({ type: 'peer-left' }))
@@ -180,5 +183,5 @@ test('a rig leaving a live cast closes the handheld link and room', async ({ pag
     .poll(() => page.evaluate(() => (window as unknown as { __pcs: Array<{ closed: boolean }> }).__pcs[0]?.closed))
     .toBe(true)
   await expect.poll(() => closedSockets).toBe(1)
-  await expect(page.getByRole('button', { name: 'It matches' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'They match — connect' })).toHaveCount(0)
 })

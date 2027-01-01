@@ -4,7 +4,13 @@ import { CastStage } from '../components/CastStage'
 import { SourceSheet } from '../components/SourceSheet'
 import { listCameras, openCamera, type CameraDevice, type CameraHandle } from '../camera'
 import { useImmersive } from '../immersive'
-import { startRig, stop as stopSession, useSession, type SessionState } from '../session'
+import {
+  pairingRetryable,
+  startRig,
+  stop as stopSession,
+  useSession,
+  type SessionState
+} from '../session'
 import { transportLabel } from '../rtc'
 import type { Pattern } from '../pattern'
 import type { UnitSystem } from '../units'
@@ -56,7 +62,14 @@ export function CameraScreen({
     session.role === 'rig' && (session.status === 'ended' || session.status === 'failed')
   const rigLive = session.role === 'rig' && session.status === 'live' && session.local !== null
   const handheldLive = session.role === 'handheld' && session.status === 'live'
-  const handheldPending = session.role === 'handheld' && session.status !== 'live'
+  // A remote cast that was live and then dropped gets its own recovery card over Cast, rather
+  // than falling back to the pairing form and making the person re-enter a code they had.
+  const handheldLost =
+    session.role === 'handheld' &&
+    session.connectionLost &&
+    (session.status === 'ended' || session.status === 'failed')
+  const handheldPending =
+    session.role === 'handheld' && session.status !== 'live' && !handheldLost
   const joiningTicket = ticket !== null && session.role === null
   const failedWithoutRole =
     session.role === null && session.status !== 'idle' && session.status !== 'live'
@@ -92,11 +105,18 @@ export function CameraScreen({
     setHandheldEntry(true)
   }
 
+  // Pair again returns the handheld to its pairing entry, with the failed try cleared.
+  const pairAgain = (): void => {
+    stopSession()
+    setHandheldEntry(true)
+    setSheetOpen(false)
+  }
+
   const label = rigLive || rigPending
     ? 'Rig camera'
     : handheldLive
       ? 'Viewing the rig’s camera'
-      : showPair
+      : handheldLost || showPair
         ? 'Pairing'
         : 'This device’s camera'
 
@@ -109,7 +129,7 @@ export function CameraScreen({
         onSource={() => setSheetOpen(true)}
         sheetOpen={sheetOpen}
         extra={
-          handheldLive ? (
+          handheldLive || rigLive ? (
             <button type="button" className="link" onClick={useLocal}>
               Use this device alone
             </button>
@@ -117,7 +137,9 @@ export function CameraScreen({
         }
       />
 
-      {handheldLive ? (
+      {handheldLost ? (
+        <ConnectionLost session={session} onPairAgain={pairAgain} onUseAlone={useLocal} />
+      ) : handheldLive ? (
         <RemoteStage
           session={session}
           pattern={pattern}
@@ -157,7 +179,7 @@ export function CameraScreen({
           {rigEnded && (
             <PairEndedNotice
               session={session}
-              onNewCode={() => void startRig()}
+              onPairAgain={() => void startRig()}
               onUseAlone={useLocal}
             />
           )}
@@ -342,32 +364,85 @@ function LocalCamera({
 
 function PairEndedNotice({
   session,
-  onNewCode,
+  onPairAgain,
   onUseAlone
 }: {
   readonly session: SessionState
-  readonly onNewCode: () => void
+  readonly onPairAgain: () => void
   readonly onUseAlone: () => void
 }) {
-  const unavailable = session.signalling === 'unavailable'
+  const retryable = pairingRetryable(session)
   return (
     <div className="pair-notice no-print">
       <p className={`pair-state ${statusClass(session)}`} role="status">
         {session.error ?? 'The pairing ended.'}
       </p>
       <div className="pair-actions">
-        {unavailable ? (
+        {retryable ? (
+          <>
+            <button type="button" className="primary" onClick={onPairAgain}>
+              Pair again
+            </button>
+            <button type="button" className="secondary" onClick={onUseAlone}>
+              Use this device alone
+            </button>
+          </>
+        ) : (
           <button type="button" className="primary" onClick={onUseAlone}>
             Use this device alone
-          </button>
-        ) : (
-          <button type="button" className="primary" onClick={onNewCode}>
-            New code
           </button>
         )}
         <button type="button" className="link" onClick={onUseAlone}>
           Stop
         </button>
+      </div>
+    </div>
+  )
+}
+
+/**
+ * The recovery card after a live remote cast drops, over the dark cast stage. It says what
+ * survived and keeps both ways forward — pair again or use this device's camera — one tap away.
+ */
+function ConnectionLost({
+  session,
+  onPairAgain,
+  onUseAlone
+}: {
+  readonly session: SessionState
+  readonly onPairAgain: () => void
+  readonly onUseAlone: () => void
+}) {
+  const retryable = pairingRetryable(session)
+  return (
+    <div className="cast-lost no-print" role="group" aria-labelledby="cast-lost-title">
+      <div className="cast-lost-card">
+        <p className="cast-lost-eyebrow">Connection ended</p>
+        <h2 id="cast-lost-title">The rig’s camera dropped.</h2>
+        <p className={`pair-state ${statusClass(session)} cast-lost-reason`} role="status">
+          {session.error ?? 'The connection to the rig ended.'}
+        </p>
+        <p className="cast-lost-copy">
+          Your pattern and calibration are still here. Re-pair to pick the rig back up, or use this
+          device’s camera.
+        </p>
+        <div className="pair-actions cast-lost-actions">
+          {retryable ? (
+            <>
+              <button type="button" className="primary" onClick={onPairAgain}>
+                Pair again
+              </button>
+              <button type="button" className="secondary" onClick={onUseAlone}>
+                Use this device alone
+              </button>
+            </>
+          ) : (
+            <button type="button" className="primary" onClick={onUseAlone}>
+              Use this device alone
+            </button>
+          )}
+        </div>
+        <p className="cast-lost-note">Nothing is lost. Pairing is the only thing that ended.</p>
       </div>
     </div>
   )

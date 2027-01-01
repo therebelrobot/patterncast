@@ -87,9 +87,11 @@ test('a healthy Worker means the room refused the code, and the retry stays', as
   await expect(page.locator('.pair-state')).toContainText(
     'Could not reach the pairing room. The code may have expired, or already be in use.'
   )
-  // A refused code is the person's to fix, so it is offered again — and the outage exit is not.
+  // A refused code is the person's to fix, so it is offered again, with the single-device
+  // fallback still one tap away.
   await expect(page.getByLabel('Pairing code from the rig')).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Use this device alone' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Pair again' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Use this device alone' })).toBeVisible()
   await shoot(page, '68-handheld-rejected')
 })
 
