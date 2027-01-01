@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
+import { useModalFocus } from './useModalFocus'
 
 type ToolsTab = 'adjust' | 'lines' | 'guides' | 'display'
 
@@ -32,48 +33,7 @@ export function ToolsSheet({
   const dialogRef = useRef<HTMLDivElement>(null)
   const [tab, setTab] = useState<ToolsTab>('adjust')
 
-  useEffect(() => {
-    const previous = document.activeElement as HTMLElement | null
-    const dialog = dialogRef.current
-    const focusable = (): HTMLElement[] => {
-      if (!dialog) return []
-      return Array.from(
-        dialog.querySelectorAll<HTMLElement>(
-          'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
-        )
-      )
-    }
-    focusable()[0]?.focus()
-
-    const onKeyDown = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape') {
-        event.preventDefault()
-        onClose()
-        return
-      }
-      if (event.key !== 'Tab') return
-      const items = focusable()
-      if (items.length === 0) return
-      const first = items[0]
-      const last = items[items.length - 1]
-      if (!first || !last) return
-      if (event.shiftKey && document.activeElement === first) {
-        event.preventDefault()
-        last.focus()
-      } else if (!event.shiftKey && document.activeElement === last) {
-        event.preventDefault()
-        first.focus()
-      }
-    }
-    document.addEventListener('keydown', onKeyDown)
-    const previousOverflow = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
-    return () => {
-      document.removeEventListener('keydown', onKeyDown)
-      document.body.style.overflow = previousOverflow
-      if (previous && previous.isConnected) previous.focus()
-    }
-  }, [onClose])
+  useModalFocus(dialogRef, onClose)
 
   const onTabKeyDown = (event: React.KeyboardEvent<HTMLDivElement>): void => {
     const index = TABS.findIndex((item) => item.id === tab)

@@ -1100,6 +1100,7 @@ header p {
 /* --- cast --- */
 
 .cast {
+  position: relative;
   margin-top: 1.5rem;
 }
 
@@ -1411,19 +1412,144 @@ header p {
 .cast-source {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.5rem;
+  gap: 0.45rem;
   align-items: center;
-  justify-content: space-between;
   margin: 0 0 0.75rem;
   color: var(--muted);
   font-size: 0.85rem;
 }
 
+.cast-exit {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.75rem;
+  min-width: 44px;
+  min-height: 44px;
+  flex: 0 0 auto;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 1.4rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.cast-source-pill {
+  display: inline-flex;
+  gap: 0.45rem;
+  align-items: center;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0.4rem 0.9rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cast-live-dot {
+  width: 0.5rem;
+  height: 0.5rem;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: #ff2d55;
+}
+
 .cast-source-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: center;
+  min-height: 44px;
+  padding: 0.25rem 0.8rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+}
+
+.cast-chips {
+  position: absolute;
+  top: 0.6rem;
+  left: 0.6rem;
+  right: 0.6rem;
+  z-index: 6;
   display: flex;
   flex-wrap: wrap;
-  gap: 0.9rem;
+  gap: 0.4rem;
   align-items: center;
+  pointer-events: none;
+}
+
+.cast-chip {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2rem;
+  padding: 0.25rem 0.75rem;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.55);
+  color: #ffffff;
+  font: inherit;
+  font-size: 0.75rem;
+  font-weight: 600;
+  white-space: nowrap;
+  backdrop-filter: blur(6px);
+  pointer-events: auto;
+}
+
+.cast-chip-scale {
+  background: rgba(255, 255, 255, 0.9);
+  color: #16161a;
+}
+
+.cast-chip-scale.is-resized {
+  background: #b45309;
+  color: #ffffff;
+}
+
+.cast-chip-accuracy {
+  min-height: 2.25rem;
+  cursor: pointer;
+}
+
+.cast-chip-accuracy.coarse,
+.cast-chip-accuracy.mismatch {
+  background: #b45309;
+  color: #ffffff;
+}
+
+.cast-toolbar {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  justify-content: center;
+  margin-top: 0.75rem;
+}
+
+.cast-tool-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0.5rem 0.95rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+
+.cast-tool-button[aria-pressed='true'] {
+  background: var(--ink);
+  color: var(--paper);
 }
 
 .stage .camera {
@@ -1575,6 +1701,72 @@ header p {
   margin-top: 1.5rem;
 }
 
+.pair-topbar {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin-bottom: 1rem;
+}
+
+.pair-back {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  flex: 0 0 auto;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--line) 30%, var(--paper));
+  color: inherit;
+  cursor: pointer;
+}
+
+.pair-back svg {
+  width: 1.25rem;
+  height: 1.25rem;
+}
+
+.pair-back:focus-visible,
+.pair-new-code:focus-visible,
+.pair-copy:focus-visible,
+.pair-link-more summary:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.pair-topbar-title {
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.pair-chip {
+  margin-left: auto;
+  padding: 0.28rem 0.65rem;
+  border-radius: var(--radius-pill);
+  background: var(--ink);
+  color: var(--paper);
+  font-size: var(--text-label);
+  font-weight: 700;
+  letter-spacing: 0.1em;
+}
+
+.pair-title {
+  margin: 0.35rem 0 0;
+  font-size: clamp(1.9rem, 7vw, 2.4rem);
+  line-height: 1.08;
+  letter-spacing: -0.02em;
+}
+
+.pair-lede {
+  margin: 0.65rem 0 0;
+  max-width: 30rem;
+  color: var(--muted);
+  font-size: var(--text-base);
+  line-height: 1.42;
+}
+
 .pair-lead {
   margin: 0;
   color: var(--muted);
@@ -1589,7 +1781,11 @@ header p {
 }
 
 .pair .primary,
-.pair .secondary {
+.pair .secondary,
+.pair-notice .primary,
+.pair-notice .secondary,
+.cast-lost .primary,
+.cast-lost .secondary {
   font: inherit;
   /* A phone at the cloth: nothing smaller than a thumb. */
   min-height: 2.75rem;
@@ -1598,34 +1794,52 @@ header p {
   cursor: pointer;
 }
 
-.pair .primary {
+.pair .primary,
+.pair-notice .primary,
+.cast-lost .primary {
   border: 1px solid var(--ink);
   background: var(--ink);
   color: var(--paper);
+  font-weight: 600;
 }
 
-.pair .secondary {
+.pair .secondary,
+.pair-notice .secondary,
+.cast-lost .secondary {
   border: 1px solid var(--line);
   background: transparent;
   color: inherit;
 }
 
+.pair .primary:focus-visible,
+.pair .secondary:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
 .pair-ticket {
   display: flex;
   flex-direction: column;
-  gap: 0.5rem;
+  gap: 0.55rem;
   align-items: center;
   margin-top: 1rem;
+  text-align: center;
+}
+
+.pair-qr-card {
+  display: flex;
+  justify-content: center;
+  width: 100%;
   padding: 1rem;
   border: 1px solid var(--line);
-  border-radius: 0.6rem;
-  text-align: center;
+  border-radius: 1rem;
+  background: var(--paper);
 }
 
 /* A QR is scanned from paper-white, in either colour scheme. The padding is the quiet zone. */
 .qr {
-  width: min(62vw, 15rem);
-  padding: 0.75rem;
+  width: min(58vw, 14rem);
+  padding: 0.5rem;
   border-radius: 0.4rem;
   background: #ffffff;
 }
@@ -1639,21 +1853,30 @@ header p {
 .pair-code {
   display: flex;
   flex-direction: column;
-  gap: 0.1rem;
-  margin: 0.5rem 0 0;
+  gap: 0.2rem;
+  margin: 0.4rem 0 0;
 }
 
 .pair-code-label {
   color: var(--muted);
-  font-size: 0.8rem;
-  letter-spacing: 0.08em;
+  font-size: var(--text-label);
+  font-weight: 600;
+  letter-spacing: 0.12em;
   text-transform: uppercase;
 }
 
 .pair-code strong {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 1.35rem;
+  font-family: var(--font-mono);
+  font-size: 1.45rem;
   letter-spacing: 0.08em;
+}
+
+.pair-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 0.75rem;
+  align-items: center;
+  justify-content: center;
 }
 
 .pair-fingerprint,
@@ -1663,10 +1886,68 @@ header p {
   font-size: 0.85rem;
 }
 
+.pair-expiry {
+  display: inline-flex;
+  align-items: center;
+  min-height: 1.9rem;
+  padding: 0.2rem 0.7rem;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--line) 50%, var(--paper));
+  color: var(--ink);
+  font-size: 0.78rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.pair-new-code {
+  min-height: 44px;
+  padding: 0 0.35rem;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
 .pair-fingerprint strong {
   color: var(--ink);
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: var(--font-mono);
   letter-spacing: 0.06em;
+}
+
+.pair-copy {
+  width: 100%;
+  min-height: 44px;
+  margin-top: 0.35rem;
+  padding: 0.55rem 1.1rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.pair-copy.copied {
+  border-color: var(--ink);
+}
+
+.pair-link-more {
+  width: 100%;
+  margin-top: 0.1rem;
+}
+
+.pair-link-more summary {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  color: var(--muted);
+  font-size: 0.8rem;
+  cursor: pointer;
 }
 
 .pair-link {
@@ -1674,7 +1955,6 @@ header p {
   width: 100%;
   gap: 0.5rem;
   align-items: center;
-  margin-top: 0.25rem;
 }
 
 .pair-link input {
@@ -1682,7 +1962,7 @@ header p {
   min-width: 0;
   font: inherit;
   font-size: 0.8rem;
-  padding: 0.4rem 0.5rem;
+  padding: 0.45rem 0.5rem;
   border: 1px solid var(--line);
   border-radius: 0.4rem;
   background: transparent;
@@ -1690,11 +1970,21 @@ header p {
 }
 
 .pair-state {
+  display: flex;
+  gap: 0.6rem;
+  align-items: center;
   margin: 1rem 0 0;
   padding: 0.75rem 1rem;
   border: 1px solid var(--line);
-  border-radius: 0.6rem;
+  border-radius: 0.75rem;
   font-size: 0.9rem;
+}
+
+.pair-state.idle,
+.pair-state.opening,
+.pair-state.waiting,
+.pair-state.connecting {
+  background: color-mix(in srgb, var(--line) 35%, var(--paper));
 }
 
 .pair-state.joined,
@@ -1712,12 +2002,47 @@ header p {
   border-color: #b45309;
 }
 
+.pair-spinner {
+  width: 1rem;
+  height: 1rem;
+  flex: 0 0 auto;
+  border: 2px solid var(--line);
+  border-top-color: var(--ink);
+  border-radius: 50%;
+  animation: pair-spin 0.9s linear infinite;
+}
+
+@keyframes pair-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pair-spinner {
+    animation: none;
+  }
+}
+
 .pair-actions {
   display: flex;
   flex-wrap: wrap;
   gap: 0.75rem;
   align-items: center;
+  justify-content: center;
   margin-top: 1rem;
+}
+
+.pair-stop {
+  min-height: 44px;
+}
+
+.pair-note {
+  margin: 1rem 0 0;
+  color: var(--muted);
+  font-size: 0.82rem;
+  line-height: 1.45;
+  text-align: center;
 }
 
 .pair-confirm {
@@ -1726,18 +2051,100 @@ header p {
   gap: 0.75rem;
 }
 
+.pair-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.55rem;
+  margin-top: 0.35rem;
+  padding: 1rem;
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  text-align: center;
+}
+
+.pair-card-label {
+  color: var(--muted);
+  font-size: var(--text-label);
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
 .pair-compare {
   margin: 0;
-  padding: 0.75rem 1rem;
-  border: 1px solid var(--line);
-  border-radius: 0.6rem;
   text-align: center;
 }
 
 .pair-compare strong {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 1.6rem;
+  font-family: var(--font-mono);
+  font-size: clamp(1.9rem, 9vw, 2.5rem);
+  letter-spacing: 0.08em;
+  white-space: nowrap;
+}
+
+.pair-card-rule {
+  width: 100%;
+  margin: 0.25rem 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+
+.pair-card-note {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.8rem;
+  line-height: 1.45;
+}
+
+.pair-tag {
+  display: inline-flex;
+  align-items: center;
+  min-height: 1.75rem;
+  padding: 0.15rem 0.75rem;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--line) 55%, var(--paper));
+  color: var(--muted);
+  font-size: var(--text-label);
+  font-weight: 600;
   letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.pair-lock {
+  display: flex;
+  gap: 0.55rem;
+  align-items: center;
+  margin: 0.75rem 0 0;
+  padding: 0.75rem 0.9rem;
+  border-radius: 0.75rem;
+  background: color-mix(in srgb, var(--line) 35%, var(--paper));
+  font-size: 0.85rem;
+}
+
+.pair-lock svg {
+  width: 1.15rem;
+  height: 1.15rem;
+  flex: 0 0 auto;
+}
+
+.pair-confirm-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  margin-top: 1rem;
+}
+
+.pair-confirm-actions .primary,
+.pair-confirm-actions .secondary {
+  width: 100%;
+}
+
+.pair-reject-note {
+  margin: 0.35rem 0 0;
+  color: var(--muted);
+  font-size: 0.8rem;
+  text-align: center;
 }
 
 .pair-form {
@@ -1767,6 +2174,10 @@ header p {
 .pair-form input::placeholder {
   color: var(--muted);
   letter-spacing: 0.06em;
+}
+
+.pair-form .primary {
+  width: 100%;
 }
 
 /* --- footer --- */
@@ -1850,29 +2261,6 @@ header p {
 }
 
 /* --- cast tools sheet (#142) ------------------------------------------- */
-
-.cast-toolbar {
-  display: flex;
-  gap: 0.5rem;
-  align-items: center;
-  margin-top: 0.6rem;
-}
-
-.cast-tool-button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 44px;
-  min-height: 44px;
-  padding: 0.4rem 0.95rem;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  font-size: 0.85rem;
-  cursor: pointer;
-}
 
 .cast-tools-backdrop {
   position: fixed;
@@ -2104,14 +2492,15 @@ header p {
   gap: 0.75rem;
 }
 
-/* --- fullscreen cast --- */
+/* --- fullscreen and cloth-first cast (#57, #141) --- */
 
 /*
- * The chrome-free cast (#57). The app hides its own chrome and the cast takes the viewport; the
- * Fullscreen API only removes the browser's chrome on top, because iOS Safari will not fullscreen
- * an arbitrary element. That is why this is a class on the shell and not a fullscreen-only layout.
+ * The chrome-free cast (#57, #141). A live cast takes the viewport by default; the Fullscreen API
+ * only removes the browser's chrome on top, because iOS Safari will not fullscreen an arbitrary
+ * element. That is why this is a class on the shell and not a fullscreen-only layout.
  */
-.shell.immersive {
+.shell.immersive,
+.shell.cast-focused {
   max-width: none;
   min-height: 100svh;
   padding: 0;
@@ -2119,13 +2508,18 @@ header p {
 
 .shell.immersive > header,
 .shell.immersive > .tabs,
-.shell.immersive > .footer {
+.shell.immersive > .footer,
+.shell.cast-focused > header,
+.shell.cast-focused > .tabs,
+.shell.cast-focused > .footer {
   display: none;
 }
 
+.cast.full,
 .cast.immersive {
   position: fixed;
   inset: 0;
+  z-index: 20;
   margin: 0;
   background: #000;
 }
@@ -2135,6 +2529,7 @@ header p {
  * shares that box exactly; stretching the video inside a larger element would slide the lines off
  * the cloth.
  */
+.cast.full .stage,
 .cast.immersive .stage {
   position: absolute;
   inset: 0;
@@ -2144,15 +2539,18 @@ header p {
   margin: 0;
 }
 
+.cast.full .stage-content,
 .cast.immersive .stage-content {
   width: min(100%, calc(100svh * var(--stream-aspect, 1.7778)));
   aspect-ratio: var(--stream-aspect, 1.7778);
 }
 
+.cast.full .stage .camera,
 .cast.immersive .stage .camera {
   border-radius: 0;
 }
 
+.cast.full .stage-placeholder,
 .cast.immersive .stage-placeholder {
   position: absolute;
   inset: 0;
@@ -2161,111 +2559,131 @@ header p {
   color: #ffffff;
 }
 
-/* Setup chrome and instructions stay in the normal view: this mode is for using the cast. */
+.cast.full .note,
+.cast.full .camera-picker,
 .cast.immersive .note,
-.cast.immersive > .nudge,
-.cast.immersive > .resize-controls,
-.cast.immersive .camera-picker,
-.cast.immersive .stage-chip {
+.cast.immersive .camera-picker {
   display: none;
 }
 
-/* Controls sit over the picture so they cost no height, and step out when a tap goes idle. */
-.cast.immersive > .accuracy,
-.cast.immersive > .zoom-controls,
-.cast.immersive > .pattern-controls,
-.cast.immersive > .line-controls,
-.cast.immersive > .cast-source {
+/* Floating source chrome sits at the top of the picture in every full-screen state. */
+.cast.full .cast-source,
+.cast.immersive .cast-source {
   position: absolute;
-  z-index: 5;
+  top: max(0.7rem, env(safe-area-inset-top));
+  left: max(0.7rem, env(safe-area-inset-left));
+  right: max(0.7rem, env(safe-area-inset-right));
+  z-index: 15;
+  flex-wrap: nowrap;
+  gap: 0.45rem;
   margin: 0;
-  border-radius: 0.75rem;
+  color: #ffffff;
+  transition: opacity 180ms ease;
+}
+
+.cast.full .cast-exit,
+.cast.immersive .cast-exit,
+.cast.full .cast-source-pill,
+.cast.immersive .cast-source-pill,
+.cast.full .cast-source-actions,
+.cast.immersive .cast-source-actions {
+  border-color: rgba(255, 255, 255, 0.18);
+  background: rgba(0, 0, 0, 0.66);
+  color: #ffffff;
+  backdrop-filter: blur(6px);
+}
+
+.cast.full .cast-source-pill,
+.cast.immersive .cast-source-pill {
+  flex: 1;
+  justify-content: flex-start;
+}
+
+.cast.full .cast-source-actions,
+.cast.immersive .cast-source-actions {
+  flex: 0 1 auto;
+  justify-content: flex-end;
+  gap: 0.6rem;
+}
+
+.cast.full .cast-source .link,
+.cast.immersive .cast-source .link {
+  color: #ffffff;
+  text-decoration: none;
+  font-weight: 600;
+}
+
+.cast.full .cast-chips,
+.cast.immersive .cast-chips {
+  top: calc(max(0.7rem, env(safe-area-inset-top)) + 3.4rem);
+  left: max(0.7rem, env(safe-area-inset-left));
+  right: max(0.7rem, env(safe-area-inset-right));
+}
+
+.cast.full .cast-toolbar,
+.cast.immersive .cast-toolbar {
+  position: absolute;
+  left: 50%;
+  bottom: max(0.7rem, env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  z-index: 12;
+  width: max-content;
+  max-width: calc(100% - 1.4rem);
+  margin: 0;
+  padding: 0.35rem;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.72);
+  backdrop-filter: blur(6px);
+  transition: opacity 180ms ease, background 180ms ease;
+}
+
+.cast.full .cast-tool-button,
+.cast.immersive .cast-tool-button {
+  border-color: transparent;
+  color: #ffffff;
+}
+
+.cast.full .cast-tool-tools,
+.cast.immersive .cast-tool-tools,
+.cast.full .cast-tool-button[aria-pressed='true'],
+.cast.immersive .cast-tool-button[aria-pressed='true'] {
+  background: rgba(255, 255, 255, 0.92);
+  color: #16161a;
+  font-weight: 600;
+}
+
+.cast.full .zoom-controls,
+.cast.immersive .zoom-controls {
+  position: absolute;
+  right: max(0.7rem, env(safe-area-inset-right));
+  bottom: calc(max(0.7rem, env(safe-area-inset-bottom)) + 4.7rem);
+  z-index: 11;
+  margin: 0;
+  padding: 0.25rem 0.5rem;
+  border-radius: 999px;
   background: rgba(0, 0, 0, 0.66);
   color: #ffffff;
   backdrop-filter: blur(6px);
   transition: opacity 180ms ease;
 }
 
-.cast.immersive > .cast-toolbar {
-  position: absolute;
-  left: max(0.7rem, env(safe-area-inset-left));
-  bottom: calc(max(0.7rem, env(safe-area-inset-bottom)) + 3.4rem);
-  z-index: 10;
-  margin: 0;
-}
-
-.cast.immersive .cast-tool-button {
-  border-color: rgba(255, 255, 255, 0.4);
-  border-radius: 999px;
-  background: rgba(0, 0, 0, 0.66);
-  color: #ffffff;
-  backdrop-filter: blur(6px);
-}
-
-.cast.immersive > .accuracy {
-  top: max(0.7rem, env(safe-area-inset-top));
-  left: max(0.7rem, env(safe-area-inset-left));
-  right: max(0.7rem, env(safe-area-inset-right));
-  padding: 0.45rem 0.8rem;
-  border-color: transparent;
-  font-size: 0.85rem;
-}
-
-.cast.immersive > .accuracy .caveat {
-  display: none;
-}
-
-.cast.immersive > .zoom-controls {
-  right: max(0.7rem, env(safe-area-inset-right));
-  bottom: calc(max(0.7rem, env(safe-area-inset-bottom)) + 3.4rem);
-  padding: 0.3rem 0.5rem;
-}
-
-.cast.immersive > .zoom-controls button {
+.cast.full .zoom-controls button,
+.cast.immersive .zoom-controls button {
   border-color: rgba(255, 255, 255, 0.4);
   color: #ffffff;
 }
 
-.cast.immersive > .pattern-controls {
-  left: max(0.7rem, env(safe-area-inset-left));
-  right: max(0.7rem, env(safe-area-inset-right));
-  bottom: calc(max(0.7rem, env(safe-area-inset-bottom)) + 7.4rem);
-  justify-content: center;
-  padding: 0.3rem 0.5rem;
-}
-
-.cast.immersive > .pattern-controls button {
-  border-color: rgba(255, 255, 255, 0.4);
+.cast.full .zoom-controls .link,
+.cast.immersive .zoom-controls .link {
   color: #ffffff;
 }
 
-.cast.immersive > .pattern-controls button[aria-pressed='true'] {
-  background: #ffffff;
-  color: #000000;
-}
-
-.cast.immersive > .line-controls {
-  left: max(0.7rem, env(safe-area-inset-left));
-  right: max(0.7rem, env(safe-area-inset-right));
-  bottom: calc(max(0.7rem, env(safe-area-inset-bottom)) + 11.4rem);
-  justify-content: center;
-  padding: 0.3rem 0.5rem;
-}
-
-.cast.immersive > .line-controls button {
-  border-color: rgba(255, 255, 255, 0.4);
-  color: #ffffff;
-}
-
-.cast.immersive > .line-controls button[aria-pressed='true'] {
-  background: #ffffff;
-  color: #000000;
-}
-
+.cast.full .stage-status,
 .cast.immersive .stage-status {
-  bottom: calc(max(0.7rem, env(safe-area-inset-bottom)) + 3.4rem);
+  bottom: calc(max(0.7rem, env(safe-area-inset-bottom)) + 4.8rem);
   left: 50%;
   right: auto;
+  z-index: 9;
   width: max-content;
   max-width: calc(100% - 1.4rem);
   transform: translateX(-50%);
@@ -2276,38 +2694,33 @@ header p {
   backdrop-filter: blur(6px);
 }
 
-.cast.immersive > .cast-source {
-  left: 50%;
-  right: auto;
-  bottom: max(0.7rem, env(safe-area-inset-bottom));
-  width: max-content;
-  max-width: calc(100% - 1.4rem);
-  transform: translateX(-50%);
-  justify-content: center;
-  gap: 1.1rem;
-  padding: 0.45rem 0.9rem;
-  border-radius: 999px;
-  z-index: 10;
-}
-
-.cast.immersive > .cast-source .link {
+.cast.full .stage-chip,
+.cast.immersive .stage-chip {
+  top: auto;
+  bottom: calc(max(0.7rem, env(safe-area-inset-bottom)) + 4.8rem);
+  left: max(0.7rem, env(safe-area-inset-left));
+  background: rgba(0, 0, 0, 0.6);
   color: #ffffff;
 }
 
 /* Idle: everything but the way out leaves the picture. */
-.cast.immersive.idle > .accuracy,
-.cast.immersive.idle > .zoom-controls,
-.cast.immersive.idle > .cast-toolbar,
-.cast.immersive.idle > .pattern-controls,
-.cast.immersive.idle > .line-controls,
-.cast.immersive.idle .stage-status {
+.cast.immersive.idle .cast-chips,
+.cast.immersive.idle .zoom-controls,
+.cast.immersive.idle .stage-status,
+.cast.immersive.idle .stage-chip,
+.cast.immersive.idle .cast-toolbar > :not(.cast-toolbar-fullscreen) {
   opacity: 0;
   visibility: hidden;
   pointer-events: none;
   transition: opacity 180ms ease, visibility 0s linear 180ms;
 }
 
-.cast.immersive.idle > .cast-source {
+.cast.immersive.idle .cast-toolbar {
+  background: transparent;
+  backdrop-filter: none;
+}
+
+.cast.immersive.idle .cast-source {
   opacity: 0.4;
   transition: opacity 180ms ease;
 }
@@ -2321,20 +2734,41 @@ header p {
 
 .cast-blocked {
   display: flex;
-  flex-wrap: wrap;
-  gap: 0.75rem;
-  align-items: center;
-  justify-content: space-between;
-  margin: 1rem 0 0;
-  padding: 0.85rem 1rem;
-  border: 1px solid var(--line);
-  border-radius: 0.6rem;
-  font-size: 0.9rem;
+  flex-direction: column;
+  gap: 0.65rem;
+  align-items: flex-start;
+  justify-content: center;
+  min-height: 16rem;
+  margin: 0;
+  padding: 1.35rem 1.15rem;
+  border: 1px dashed var(--line);
+  border-radius: 0.75rem;
+  font-size: 0.95rem;
+}
+
+.cast-blocked h2 {
+  margin: 0;
+  font-size: 1.2rem;
+  line-height: 1.2;
 }
 
 .cast-blocked p {
   margin: 0;
+  max-width: 28rem;
   color: var(--muted);
+}
+
+.cast.immersive .cast-blocked {
+  position: absolute;
+  inset: 0;
+  min-height: 0;
+  margin: 0;
+  padding: max(2rem, env(safe-area-inset-top)) max(1.25rem, env(safe-area-inset-right))
+    max(2rem, env(safe-area-inset-bottom)) max(1.25rem, env(safe-area-inset-left));
+  border: 0;
+  border-radius: 0;
+  background: var(--paper);
+  color: var(--ink);
 }
 
 .cast-blocked button,
@@ -2528,6 +2962,73 @@ header p {
 
 .pair-notice .pair-state {
   margin-top: 0;
+}
+
+/* Recovery card over the dark cast stage when a live remote cast drops (#144). */
+.cast-lost {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 26rem;
+  padding: 1.5rem 1rem;
+  border-radius: 0.75rem;
+  background: #111111;
+  color: #ffffff;
+}
+
+.cast-lost-card {
+  width: min(100%, 22rem);
+  padding: 1.4rem 1.15rem;
+  border-radius: 1rem;
+  background: var(--paper);
+  color: var(--ink);
+  text-align: center;
+}
+
+.cast-lost-eyebrow {
+  margin: 0;
+  color: #b91c1c;
+  font-size: 0.7rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.cast-lost-card h2 {
+  margin: 0.4rem 0 0;
+  font-size: var(--text-h2);
+}
+
+.cast-lost .cast-lost-reason {
+  margin: 0.75rem 0 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.cast-lost-copy {
+  margin: 0.55rem 0 0;
+  color: var(--muted);
+  font-size: 0.9rem;
+  line-height: 1.4;
+}
+
+.cast-lost-actions {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.6rem;
+  margin-top: 1.1rem;
+}
+
+.cast-lost-actions button {
+  width: 100%;
+}
+
+.cast-lost-note {
+  margin: 0.9rem 0 0;
+  color: var(--muted);
+  font-size: 0.8rem;
 }
 
 /* --- calibrate UX pass (#140) ------------------------------------------- */
@@ -2915,4 +3416,196 @@ header p {
 
 .camera-changed .calibration-step {
   margin-bottom: 0.2rem !important;
+}
+
+/* --- cast accuracy and tools sheets (#141) ----------------------------- */
+
+.cast-sheet-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.35);
+}
+
+.cast-sheet {
+  width: min(100%, 30rem);
+  max-height: 88svh;
+  overflow: auto;
+  padding: 0.75rem 1.1rem calc(1.1rem + env(safe-area-inset-bottom));
+  border-radius: 1rem 1rem 0 0;
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: 0 -12px 32px rgba(0, 0, 0, 0.18);
+}
+
+.cast-sheet-handle {
+  width: 2.5rem;
+  height: 0.25rem;
+  margin: 0 auto 0.75rem;
+  border-radius: 999px;
+  background: var(--line);
+}
+
+.cast-sheet-head {
+  display: flex;
+  gap: 0.75rem;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 0.75rem;
+}
+
+.cast-sheet-head h2 {
+  margin: 0;
+  font-size: var(--text-h2);
+}
+
+.cast-sheet-done {
+  min-height: 44px;
+  padding: 0.4rem 1rem;
+  border: 1px solid var(--ink);
+  border-radius: 999px;
+  background: var(--ink);
+  color: var(--paper);
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.cast-tools-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding-bottom: calc(0.5rem + env(safe-area-inset-bottom));
+}
+
+.cast-tools-body > .pattern-controls:first-child {
+  margin-top: 0;
+}
+
+.cast-tools-sheet .nudge {
+  margin-top: 0.85rem;
+}
+
+.cast-sheet-head h2.accuracy-sheet-title {
+  margin: 0;
+  color: #be123c;
+  font-size: var(--text-label);
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.accuracy-sheet-eyebrow {
+  margin: 0.5rem 0 0;
+  color: #be123c;
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.accuracy-sheet-reading {
+  margin: 0.35rem 0 0;
+  font-size: clamp(2.4rem, 11vw, 3.2rem);
+  line-height: 1.02;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+}
+
+.accuracy-sheet-pending {
+  font-size: 1.5rem;
+  letter-spacing: -0.01em;
+}
+
+.accuracy-sheet-sub {
+  margin: 0.35rem 0 0;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.accuracy-sheet-mismatch {
+  margin: 0.75rem 0 0;
+  padding: 0.75rem 0.9rem;
+  border-left: 3px solid #be123c;
+  border-radius: 0.5rem;
+  background: color-mix(in srgb, #be123c 8%, var(--paper));
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+
+.accuracy-sheet-rows {
+  display: flex;
+  flex-direction: column;
+  margin-top: 1rem;
+}
+
+.accuracy-sheet-row {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  padding: 0.8rem 0;
+  border-top: 1px solid var(--line);
+}
+
+.accuracy-sheet-row:last-child {
+  border-bottom: 1px solid var(--line);
+}
+
+.accuracy-sheet-row strong {
+  font-size: 0.92rem;
+}
+
+.accuracy-sheet-row p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.82rem;
+  line-height: 1.45;
+}
+
+.accuracy-sheet-row p strong {
+  color: var(--ink);
+  font-size: inherit;
+}
+
+.accuracy-sheet .not-one-to-one {
+  margin-top: 0.75rem;
+}
+
+.accuracy-sheet-warning {
+  margin: 0.9rem 0 0;
+  padding: 0.7rem 0.85rem;
+  border-left: 3px solid #be123c;
+  border-radius: 0.55rem;
+  background: color-mix(in srgb, #be123c 8%, var(--paper));
+  font-size: 0.82rem;
+  line-height: 1.4;
+}
+
+.accuracy-sheet-got {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  margin-top: 1rem;
+  border: 1px solid var(--ink);
+  border-radius: 999px;
+  background: var(--ink);
+  color: var(--paper);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.cast-sheet-home {
+  height: max(0.5rem, env(safe-area-inset-bottom));
+}
+
+.accuracy-sheet-coarse {
+  margin: 0.4rem 0 0;
+  color: #b45309;
+  font-weight: 700;
+  font-size: 0.82rem;
 }

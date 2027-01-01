@@ -33,11 +33,11 @@ test('a rig that leaves during fingerprint comparison ends the pairing', async (
   await page.getByLabel('Pairing code from the rig').fill(generateCode())
   await page.getByRole('button', { name: 'Connect', exact: true }).click()
 
-  await expect(page.getByRole('button', { name: 'It matches' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'They match — connect' })).toBeVisible()
 
   // The rig is gone before the person could confirm, so the compare screen must close.
   await rigSockets[0]?.send(JSON.stringify({ type: 'peer-left' }))
-  await expect(page.getByRole('button', { name: 'It matches' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'They match — connect' })).toHaveCount(0)
   await expect(page.locator('.pair-state')).toContainText('The rig left')
 })
 
