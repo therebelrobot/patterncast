@@ -161,6 +161,7 @@ export function CastStage({
   const [nudge, setNudge] = useState<Nudge>(NO_NUDGE)
   /** A deliberate pose change, kept separate from the calibration nudge and from the view. */
   const [patternTransform, setPatternTransform] = useState<PatternTransform>(NO_PATTERN_TRANSFORM)
+  const [sizeEntry, setSizeEntry] = useState(String(NO_PATTERN_TRANSFORM.resizePercent))
   const [lines, setLines] = useState<readonly CastLine[]>([])
   const [selectedLineId, setSelectedLineId] = useState<number | null>(null)
   const [lineMode, setLineMode] = useState(false)
@@ -197,6 +198,10 @@ export function CastStage({
   useEffect(() => {
     patternTransformRef.current = patternTransform
   }, [patternTransform])
+
+  useEffect(() => {
+    setSizeEntry(String(patternTransform.resizePercent))
+  }, [patternTransform.resizePercent])
 
   useEffect(() => {
     linePoseRef.current = linePose
@@ -801,6 +806,14 @@ export function CastStage({
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [nudgeByStep, zoomable, view, fitView, restoreView, toggleLineMode, selectLine, deleteLine, lineMode, lines, selectedLineId])
 
+  const commitSize = (): void => {
+    const raw = sizeEntry.trim()
+    const parsed = raw === '' ? Number.NaN : Number(raw)
+    const next = resizePattern(patternTransform, parsed)
+    setPatternTransform(next)
+    setSizeEntry(String(next.resizePercent))
+  }
+
   const bounds = sizeOf()
   const settled = clampView(view, { width: bounds.width, height: bounds.height })
   const line = accuracy
@@ -1074,10 +1087,27 @@ export function CastStage({
           min={MIN_RESIZE_PERCENT}
           max={MAX_RESIZE_PERCENT}
           step={1}
-          value={patternTransform.resizePercent}
-          onChange={(event) =>
-            setPatternTransform((current) => resizePattern(current, Number(event.target.value)))
-          }
+          value={sizeEntry}
+          onChange={(event) => {
+            const value = event.target.value
+            setSizeEntry(value)
+            if (value.trim() === '') return
+            const parsed = Number(value)
+            if (
+              Number.isFinite(parsed) &&
+              parsed >= MIN_RESIZE_PERCENT &&
+              parsed <= MAX_RESIZE_PERCENT
+            ) {
+              setPatternTransform((current) => resizePattern(current, parsed))
+            }
+          }}
+          onBlur={commitSize}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter') {
+              event.preventDefault()
+              commitSize()
+            }
+          }}
         />
         <button
           type="button"

@@ -1655,7 +1655,11 @@ header p {
 }
 
 .pair .primary,
-.pair .secondary {
+.pair .secondary,
+.pair-notice .primary,
+.pair-notice .secondary,
+.cast-lost .primary,
+.cast-lost .secondary {
   font: inherit;
   /* A phone at the cloth: nothing smaller than a thumb. */
   min-height: 2.75rem;
@@ -1664,14 +1668,18 @@ header p {
   cursor: pointer;
 }
 
-.pair .primary {
+.pair .primary,
+.pair-notice .primary,
+.cast-lost .primary {
   border: 1px solid var(--ink);
   background: var(--ink);
   color: var(--paper);
   font-weight: 600;
 }
 
-.pair .secondary {
+.pair .secondary,
+.pair-notice .secondary,
+.cast-lost .secondary {
   border: 1px solid var(--line);
   background: transparent;
   color: inherit;
@@ -2533,6 +2541,73 @@ header p {
 
 .pair-notice .pair-state {
   margin-top: 0;
+}
+
+/* Recovery card over the dark cast stage when a live remote cast drops (#144). */
+.cast-lost {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 26rem;
+  padding: 1.5rem 1rem;
+  border-radius: 0.75rem;
+  background: #111111;
+  color: #ffffff;
+}
+
+.cast-lost-card {
+  width: min(100%, 22rem);
+  padding: 1.4rem 1.15rem;
+  border-radius: 1rem;
+  background: var(--paper);
+  color: var(--ink);
+  text-align: center;
+}
+
+.cast-lost-eyebrow {
+  margin: 0;
+  color: #b91c1c;
+  font-size: 0.7rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.cast-lost-card h2 {
+  margin: 0.4rem 0 0;
+  font-size: var(--text-h2);
+}
+
+.cast-lost .cast-lost-reason {
+  margin: 0.75rem 0 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.cast-lost-copy {
+  margin: 0.55rem 0 0;
+  color: var(--muted);
+  font-size: 0.9rem;
+  line-height: 1.4;
+}
+
+.cast-lost-actions {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.6rem;
+  margin-top: 1.1rem;
+}
+
+.cast-lost-actions button {
+  width: 100%;
+}
+
+.cast-lost-note {
+  margin: 0.9rem 0 0;
+  color: var(--muted);
+  font-size: 0.8rem;
 }
 
 /* --- calibrate UX pass (#140) ------------------------------------------- */

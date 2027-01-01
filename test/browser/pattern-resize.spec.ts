@@ -67,11 +67,41 @@ test('typed sizes are guarded and a reset returns to true size', async ({ page }
   await expect(size(page).locator('output')).toHaveText('85%')
 
   await input.fill('500')
+  await expect(input).toHaveValue('500')
+  await input.press('Enter')
   await expect(input).toHaveValue('200')
 
   await input.fill('10')
+  await input.press('Enter')
   await expect(input).toHaveValue('50')
 
   await size(page).getByRole('button', { name: 'Back to 100%' }).click()
   await expect(input).toHaveValue('100')
+})
+
+test('a multi-digit size can be typed one character at a time', async ({ page }) => {
+  await openCast(page)
+
+  const input = size(page).getByLabel('Pattern size')
+  const output = size(page).locator('output')
+
+  await input.click()
+  await input.press('Control+A')
+  await input.pressSequentially('120')
+  await expect(input).toHaveValue('120')
+  await expect(output).toHaveText('120%')
+  await expect(size(page).locator('.not-one-to-one-badge')).toBeVisible()
+
+  await input.press('Control+A')
+  await input.press('Backspace')
+  await expect(input).toHaveValue('')
+  await input.pressSequentially('85')
+  await expect(input).toHaveValue('85')
+  await expect(output).toHaveText('85%')
+
+  await input.press('Control+A')
+  await input.press('Backspace')
+  await input.press('Enter')
+  await expect(input).toHaveValue('100')
+  await expect(output).toHaveText('100%')
 })

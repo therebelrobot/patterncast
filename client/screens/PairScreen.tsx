@@ -7,6 +7,7 @@ import {
   confirmPeer,
   joinWithCode,
   joinWithTicket,
+  pairingRetryable,
   rejectPeer,
   startRig,
   useSession,
@@ -96,15 +97,25 @@ export function PairScreen({
           <p className="pair-state idle" role="status">
             Type the code the rig is showing to connect.
           </p>
+          <div className="pair-actions">
+            <button type="button" className="secondary" onClick={onUseAlone}>
+              Use this device alone
+            </button>
+          </div>
         </>
       )}
 
       {session.role === null && !handheldEntry && (
         <>
           <PairTopBar title="Cast · Pairing" chip="HANDHELD" onBack={onBackToEntry} />
-          <p className="pair-state idle" role="status">
-            Joining the rig…
+          <p className={`pair-state ${statusClass(session)}`} role="status">
+            {session.error ?? 'Joining the rig…'}
           </p>
+          <div className="pair-actions">
+            <button type="button" className="secondary" onClick={onUseAlone}>
+              Use this device alone
+            </button>
+          </div>
         </>
       )}
 
@@ -204,8 +215,9 @@ function RigPanel({
   const qr = session.link ? qrPath(session.link) : null
   const showTicket = session.status === 'opening' || session.status === 'waiting'
   const ticketVisible = showTicket && qr !== null && code !== undefined && fingerprint !== undefined
-  // A new code would fail the same way: the Worker is not there, so offer the camera that is.
-  const unavailable = session.signalling === 'unavailable'
+  // A new code would fail the same way: the Worker is unreachable or the context is insecure, so
+  // offer the camera that still works instead of a dead retry.
+  const retryable = pairingRetryable(session)
   const busy =
     session.status === 'opening' || session.status === 'waiting' || session.status === 'connecting'
 
@@ -241,7 +253,7 @@ function RigPanel({
                 ? `Expires in ${formatRemaining(remaining)}`
                 : 'One moment…'}
             </span>
-            {!unavailable && (
+            {retryable && (
               <button type="button" className="pair-new-code" onClick={() => void startRig()}>
                 New code
               </button>
@@ -286,16 +298,21 @@ function RigPanel({
       )}
 
       <div className="pair-actions">
-        {unavailable ? (
+        {retryable ? (
+          <>
+            {!ticketVisible && (
+              <button type="button" className="primary" onClick={() => void startRig()}>
+                New code
+              </button>
+            )}
+            <button type="button" className="secondary" onClick={onUseAlone}>
+              Use this device alone
+            </button>
+          </>
+        ) : (
           <button type="button" className="primary" onClick={onUseAlone}>
             Use this device alone
           </button>
-        ) : (
-          !ticketVisible && (
-            <button type="button" className="primary" onClick={() => void startRig()}>
-              New code
-            </button>
-          )
         )}
         <button type="button" className="link pair-stop" onClick={onUseAlone}>
           Stop
@@ -326,9 +343,12 @@ function HandheldPanel({
   readonly onUseAlone: () => void
   readonly onBack: () => void
 }) {
-  const unavailable = session.signalling === 'unavailable'
-  // A failed typed code is worth retrying; an outage is not, so the form stays away.
-  const retry = (session.status === 'failed' && !unavailable) || session.status === 'ended'
+  const retryable = pairingRetryable(session)
+  const failedOrEnded = session.status === 'failed' || session.status === 'ended'
+  // A failed typed code is worth retrying; an outage or insecure context is not, so the form
+  // stays away and the single-device fallback stays primary.
+  const retry = failedOrEnded && retryable
+  const canPairAgain = failedOrEnded && retryable
   const comparing = session.status === 'confirm' && Boolean(session.peerFingerprint)
   const busy = session.status === 'waiting' || session.status === 'connecting'
 
@@ -411,20 +431,40 @@ function HandheldPanel({
 
       {session.status === 'live' && (
         <div className="pair-actions">
+          <button type="button" className="secondary" onClick={onUseAlone}>
+            Use this device alone
+          </button>
           <button type="button" className="link" onClick={onUseAlone}>
             Unpair
           </button>
         </div>
       )}
 
-      {session.status !== 'live' && session.status !== 'confirm' && (
+      {failedOrEnded ? (
         <div className="pair-actions">
-          {unavailable && (
+          {canPairAgain ? (
+            <>
+              <button type="button" className="primary" onClick={onBack}>
+                Pair again
+              </button>
+              <button type="button" className="secondary" onClick={onUseAlone}>
+                Use this device alone
+              </button>
+            </>
+          ) : (
             <button type="button" className="primary" onClick={onUseAlone}>
               Use this device alone
             </button>
           )}
         </div>
+      ) : (
+        session.status !== 'live' && (
+          <div className="pair-actions">
+            <button type="button" className="secondary" onClick={onUseAlone}>
+              Use this device alone
+            </button>
+          </div>
+        )
       )}
     </>
   )
