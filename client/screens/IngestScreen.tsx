@@ -11,7 +11,7 @@ import { countPages, outlinePages, type PdfLayer } from '../pdf'
 import { outlineSvg, type SvgOutline } from '../svg'
 import { renderOutline } from '../renderOutline'
 import type { Pattern } from '../pattern'
-import { INCH_MM, formatLength, parseLength, type UnitSystem } from '../units'
+import { INCH_MM, formatLength, formatQuantity, parseLength, type UnitSystem } from '../units'
 
 /**
  * Open a pattern PDF, say how its pages tile, and assemble them into one drawing.
@@ -78,12 +78,16 @@ export function IngestScreen({
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const [file, setFile] = useState<OpenedFile | null>(lastOpened)
-  const [range, setRange] = useState(() => ({ from: 1, to: lastOpened?.pageCount ?? 1 }))
-  const [columns, setColumns] = useState(1)
-  const [rows, setRows] = useState(1)
-  const [order, setOrder] = useState<PageOrder>('row')
-  const [align, setAlign] = useState<PageAlign>('top')
-  const [overlap, setOverlap] = useState(() => overlapFor(unit))
+  const [range, setRange] = useState(() =>
+    pattern ? pattern.range : { from: 1, to: lastOpened?.pageCount ?? 1 }
+  )
+  const [columns, setColumns] = useState(() => pattern?.layout.columns ?? 1)
+  const [rows, setRows] = useState(() => pattern?.layout.rows ?? 1)
+  const [order, setOrder] = useState<PageOrder>(() => pattern?.layout.order ?? 'row')
+  const [align, setAlign] = useState<PageAlign>(() => pattern?.layout.align ?? 'top')
+  const [overlap, setOverlap] = useState(() =>
+    pattern ? overlapEntry(pattern.layout.overlapMm, unit) : overlapFor(unit)
+  )
   const [svgDpi, setSvgDpi] = useState(() => String(lastOpened?.svgDpi ?? 96))
   const [layers, setLayers] = useState<readonly PdfLayer[] | null>(() => lastLayerView?.layers ?? null)
   const [layerState, setLayerState] = useState<Record<string, boolean> | null>(
@@ -98,9 +102,20 @@ export function IngestScreen({
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null)
   const [error, setError] = useState<string | null>(null)
 
-  // A grid that matches the range, unless the person has said otherwise.
+  // A grid that matches the range, unless the person has said otherwise. A layout restored
+  // from the assembled pattern keeps its chosen grid instead of being overwritten on mount.
+  const gridSyncRef = useRef<{ file: OpenedFile; from: number; to: number } | null>(
+    pattern && lastOpened
+      ? { file: lastOpened, from: pattern.range.from, to: pattern.range.to }
+      : null
+  )
   useEffect(() => {
     if (!file) return
+    const synced = gridSyncRef.current
+    if (synced && synced.file === file && synced.from === range.from && synced.to === range.to) {
+      return
+    }
+    gridSyncRef.current = { file, from: range.from, to: range.to }
     const count = range.to - range.from + 1
     const grid = gridFor(count)
     setColumns(grid.columns)
@@ -717,17 +732,22 @@ function overlapFor(unit: UnitSystem): string {
   return unit === 'metric' ? '10' : '3/8'
 }
 
-/** Keep common ruler fractions readable instead of rounding 3/8 in down to 0.37 in. */
-function overlapLabel(mm: number, unit: UnitSystem): string {
-  if (unit === 'metric') return formatLength(mm, unit)
+/** The overlap as its field reads, keeping common ruler fractions instead of 0.38 in. */
+function overlapEntry(mm: number, unit: UnitSystem): string {
+  if (unit === 'metric') return formatQuantity(mm, unit)
   const inches = mm / INCH_MM
   for (const denominator of [2, 4, 8, 16]) {
     const numerator = Math.round(inches * denominator)
     if (Math.abs(inches - numerator / denominator) > 0.001) continue
-    if (numerator % denominator === 0) return `${numerator / denominator} in`
-    return `${numerator}/${denominator} in`
+    if (numerator % denominator === 0) return String(numerator / denominator)
+    return `${numerator}/${denominator}`
   }
-  return formatLength(mm, unit)
+  return formatQuantity(mm, unit)
+}
+
+/** Keep common ruler fractions readable instead of rounding 3/8 in down to 0.37 in. */
+function overlapLabel(mm: number, unit: UnitSystem): string {
+  return unit === 'metric' ? formatLength(mm, unit) : `${overlapEntry(mm, unit)} in`
 }
 
 function clamp(value: number, min: number, max: number): number {

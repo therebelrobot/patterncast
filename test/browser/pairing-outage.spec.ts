@@ -23,10 +23,24 @@ async function shoot(page: Page, name: string): Promise<void> {
   await page.screenshot({ path: join(SHOTS_DIR, `${name}.png`) })
 }
 
+const SHAPE_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="100mm" height="100mm" viewBox="0 0 100 100">
+  <path d="M0 0 H100 V100 H0 Z" />
+</svg>`
+
+async function loadPattern(page: Page): Promise<void> {
+  await page.locator('input[type="file"]').setInputFiles({
+    name: 'square.svg',
+    mimeType: 'image/svg+xml',
+    buffer: Buffer.from(SHAPE_SVG)
+  })
+  await expect(page.getByText('Pattern ready · true size known')).toBeVisible()
+}
+
 const steps = (page: Page) => page.getByRole('navigation', { name: 'Steps' })
 
 async function openPair(page: Page): Promise<void> {
   await page.goto('/app/')
+  await loadPattern(page)
   await steps(page).getByRole('button', { name: 'Cast', exact: true }).click()
   await page.getByRole('button', { name: 'Source', exact: true }).click()
 }
@@ -73,9 +87,11 @@ test('a healthy Worker means the room refused the code, and the retry stays', as
   await expect(page.locator('.pair-state')).toContainText(
     'Could not reach the pairing room. The code may have expired, or already be in use.'
   )
-  // A refused code is the person's to fix, so it is offered again — and the outage exit is not.
+  // A refused code is the person's to fix, so it is offered again, with the single-device
+  // fallback still one tap away.
   await expect(page.getByLabel('Pairing code from the rig')).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Use this device alone' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Pair again' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Use this device alone' })).toBeVisible()
   await shoot(page, '68-handheld-rejected')
 })
 

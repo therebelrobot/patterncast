@@ -56,6 +56,14 @@ async function openCast(page: Page): Promise<void> {
     return video instanceof HTMLVideoElement && video.videoWidth > 0 && video.readyState >= 2
   })
   await expect(page.locator('.stage-status')).toHaveCount(0)
+  await page.getByRole('button', { name: 'Tools', exact: true }).click()
+}
+
+async function openToolsTab(page: Page, tab: string): Promise<void> {
+  if (await page.getByRole('dialog', { name: 'Tools' }).count() === 0) {
+    await page.getByRole('button', { name: 'Tools', exact: true }).click()
+  }
+  await page.getByRole('tab', { name: tab, exact: true }).click()
 }
 
 interface Ink {
@@ -97,6 +105,7 @@ async function ink(page: Page): Promise<Ink> {
 test('line colour changes the stroke, not the pattern', async ({ page }) => {
   await openPattern(page)
   await openCast(page)
+  await openToolsTab(page, 'Display')
 
   const control = colours(page)
   await expect(control.getByRole('button', { name: 'Pink' })).toHaveAttribute('aria-pressed', 'true')
@@ -136,6 +145,7 @@ test('line colour changes the stroke, not the pattern', async ({ page }) => {
   await shoot(page, 'after-390x844')
 
   // A presentation choice cannot move or resize the pattern.
+  await openToolsTab(page, 'Adjust')
   await expect(
     page.getByRole('group', { name: 'Pattern transform' }).locator('button[aria-pressed="true"]')
   ).toHaveCount(0)
@@ -145,9 +155,11 @@ test('line colour changes the stroke, not the pattern', async ({ page }) => {
 test('alignment guides share the chosen line colour', async ({ page }) => {
   await openPattern(page)
   await openCast(page)
+  await openToolsTab(page, 'Display')
 
   const control = colours(page)
   await control.getByRole('button', { name: 'Light' }).click()
+  await openToolsTab(page, 'Guides')
   await page.getByLabel('Grid').check()
   await settle(page)
   const light = await ink(page)
@@ -156,6 +168,7 @@ test('alignment guides share the chosen line colour', async ({ page }) => {
   // If guides kept the old fixed pink, their full-alpha pixels would still be painted here.
   expect(light.colours.some((c) => c[0] === 255 && c[1] === 45 && c[2] === 85)).toBe(false)
 
+  await openToolsTab(page, 'Display')
   await control.getByRole('button', { name: 'Pink' }).click()
   await settle(page)
   const pink = await ink(page)

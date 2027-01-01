@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { IngestScreen } from './screens/IngestScreen'
 import { InstallButton } from './components/InstallButton'
 import { CalibrationScreen } from './screens/CalibrationScreen'
@@ -45,10 +45,37 @@ export function App() {
   // The cast can take the whole screen: the header, tabs and footer step out of the picture. It
   // belongs to the Cast step, so leaving that step leaves the mode ([#57]).
   const [immersive, setImmersive] = useState(false)
+  // A live cast fills the viewport by default; the back/exit control steps back to the shell.
+  const [castFocused, setCastFocused] = useState(false)
 
   useEffect(() => {
-    if (step !== 'cast') setImmersive(false)
+    if (step !== 'cast') {
+      setImmersive(false)
+      setCastFocused(false)
+    }
   }, [step])
+
+  const handleImmersive = useCallback((next: boolean) => {
+    setImmersive(next)
+    if (!next) setCastFocused(false)
+  }, [])
+
+  const handleCastLive = useCallback((live: boolean) => {
+    setCastFocused(live)
+  }, [])
+
+  const exitCast = useCallback(() => {
+    if (immersive) {
+      setImmersive(false)
+      setCastFocused(false)
+      return
+    }
+    if (castFocused) {
+      setCastFocused(false)
+      return
+    }
+    setStep('calibrate')
+  }, [immersive, castFocused])
 
   const consumeTicket = (): void => {
     setPending(null)
@@ -101,7 +128,9 @@ export function App() {
   }
 
   return (
-    <main className={immersive ? 'shell immersive' : 'shell'}>
+    <main
+      className={`shell${immersive ? ' immersive' : ''}${castFocused && !immersive ? ' cast-focused' : ''}`}
+    >
       <header className="no-print">
         <h1>patterncast</h1>
         <p>Open a pattern, cast it onto cloth at 1:1.</p>
@@ -155,7 +184,10 @@ export function App() {
           onPattern={setPattern}
           onOpenPattern={() => setStep('pattern')}
           immersive={immersive}
-          onImmersive={setImmersive}
+          onImmersive={handleImmersive}
+          focused={castFocused}
+          onExit={exitCast}
+          onCastLiveChange={handleCastLive}
         />
       )}
 

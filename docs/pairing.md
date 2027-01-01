@@ -133,8 +133,9 @@ the room, so switching the relay off switches the whole bill off.
 ## Not done here
 
 - **A fourth peer, or a second desktop.** The room admits one rig, one handheld and one desktop
-  ([#167](https://github.com/therebelrobot/patterncast/issues/167)); live video on the desktop is
-  left undone in [#169](https://github.com/therebelrobot/patterncast/issues/169).
+  ([#167](https://github.com/therebelrobot/patterncast/issues/167)); the design note is
+  [`third-desktop.md`](third-desktop.md). Live video on the desktop is left undone in
+  [#169](https://github.com/therebelrobot/patterncast/issues/169).
 - **In-app QR scanning.** Deliberate; see above.
 - **Permanent revocation of a used code.** The window and the per-session code cover it; keeping a
   spent-code list forever would be storage that outlives the room.

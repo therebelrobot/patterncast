@@ -76,6 +76,11 @@ export interface SessionState {
    * camera instead of a retry, and never asks the person to check a code that was never the problem.
    */
   readonly signalling: 'unavailable' | null
+  /**
+   * True when a live cast ended because the other device or its stream went away. Cast shows the
+   * recovery card instead of the pairing form, keeping the pattern and calibration intact.
+   */
+  readonly connectionLost: boolean
   /** Handheld: the desktop's approval/connection state. Desktop: its own join/approval state. */
   readonly desktopStatus: DesktopStatus
   /** Handheld: the desktop fingerprint seen in its hello, for the Approve / Deny prompt. */
@@ -101,6 +106,7 @@ const INITIAL: SessionState = {
   transport: null,
   error: null,
   signalling: null,
+  connectionLost: false,
   desktopStatus: 'none',
   desktopFingerprint: null,
   pendingHandoff: null,
@@ -111,6 +117,15 @@ const INITIAL: SessionState = {
 /** What an outage says: not the person's fault, and it names the way that still works. */
 const SIGNALLING_UNAVAILABLE =
   'The pairing server is unavailable right now. You can still use this device alone.'
+
+/**
+ * Whether another pairing attempt could succeed: the signalling service is reachable and this
+ * page has the secure context the camera and WebRTC need. A retry is dead on plain http.
+ */
+export function pairingRetryable(state: SessionState): boolean {
+  if (state.signalling === 'unavailable') return false
+  return typeof window === 'undefined' || window.isSecureContext !== false
+}
 
 let state: SessionState = INITIAL
 const listeners = new Set<() => void>()
@@ -206,7 +221,11 @@ function sendSignalTo(peer: string, payload: SignalEnvelope): void {
   room?.send({ type: 'signal', to: peer, payload })
 }
 
-function fail(message: string, signalling: 'unavailable' | null = null): void {
+function fail(
+  message: string,
+  signalling: 'unavailable' | null = null,
+  connectionLost = false
+): void {
   teardown()
   set({
     status: 'failed',
@@ -214,12 +233,19 @@ function fail(message: string, signalling: 'unavailable' | null = null): void {
     remote: null,
     local: null,
     signalling,
+    connectionLost,
     desktopStatus: 'none',
     desktopFingerprint: null,
     pendingHandoff: null,
     handoffStatus: 'idle',
     handoffReason: null
   })
+}
+
+/** A live cast dropped: record that it was live so Cast can show the recovery card. */
+function failConnection(message: string): void {
+  if (state.status !== 'live' && state.status !== 'connecting') return
+  fail(message, null, state.status === 'live')
 }
 
 /** Still waiting for a handshake, so an outage is still the current story. */
@@ -241,6 +267,7 @@ function peerLeft(liveMessage: string, pendingMessage: string): void {
       error: liveMessage,
       remote: null,
       local: null,
+      connectionLost: true,
       desktopStatus: 'none',
       desktopFingerprint: null,
       pendingHandoff: null
@@ -343,7 +370,8 @@ function armExpiry(): void {
       status: 'ended',
       error: 'That code expired. Start a new one.',
       local: null,
-      remote: null
+      remote: null,
+      connectionLost: false
     })
   }, TICKET_TTL_MS)
 }
@@ -1076,7 +1104,14 @@ async function answerOffer(sdp: string): Promise<void> {
       iceServers,
       send: (payload) => sendSignalTo(castPeer ?? '', payload),
       onRemoteStream: (stream) => {
-        if (run === sessionRun) set({ remote: stream })
+        if (run !== sessionRun) return
+        set({ remote: stream })
+        for (const track of stream.getTracks()) {
+          track.addEventListener('ended', () => {
+            if (run !== sessionRun) return
+            failConnection('The rig\u2019s camera stopped. Pair again, or use this device alone.')
+          })
+        }
       },
       onConnectionState: (connection) => {
         if (run === sessionRun) handleConnectionState(connection)
@@ -1107,16 +1142,12 @@ function handleConnectionState(connection: RTCPeerConnectionState): void {
     if (reconnectTimer === undefined) {
       reconnectTimer = window.setTimeout(() => {
         reconnectTimer = undefined
-        if (state.status === 'live' || state.status === 'connecting') {
-          fail('The connection dropped. Pair again, or use this device alone.')
-        }
+        failConnection('The connection dropped. Pair again, or use this device alone.')
       }, 5_000)
     }
     return
   }
   if (connection === 'failed' || connection === 'closed') {
-    if (state.status === 'live' || state.status === 'connecting') {
-      fail('The connection dropped. Pair again, or use this device alone.')
-    }
+    failConnection('The connection dropped. Pair again, or use this device alone.')
   }
 }

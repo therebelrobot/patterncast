@@ -8,6 +8,7 @@ import {
   type Point
 } from './homography'
 import type { ExtractedPath, PathCommand } from './outline'
+import { clothTranslationHomography, type ClothAdvance } from './clothAdvance'
 
 /**
  * The overlay: where the pattern lands on the cloth.
@@ -50,12 +51,14 @@ export function overlayHomography(options: {
   readonly markerMm: number
   readonly mmPerPx: number
   readonly nudge: Nudge
+  readonly advanceMm?: ClothAdvance
 }): Homography | null {
   return overlayHomographyForReference({
     detected: options.detected,
     reference: fiducialSquare(options.markerMm),
     mmPerPx: options.mmPerPx,
-    nudge: options.nudge
+    nudge: options.nudge,
+    advanceMm: options.advanceMm
   })
 }
 
@@ -70,10 +73,15 @@ export function overlayHomographyForReference(options: {
   readonly reference: readonly Point[]
   readonly mmPerPx: number
   readonly nudge: Nudge
+  /** A session-only translation in sheet space before the marker solve and the nudge (#160). */
+  readonly advanceMm?: ClothAdvance
 }): Homography | null {
   const millimetres = homographyFromPoints(options.reference, options.detected)
   if (!millimetres) return null
-  const pageToImage = multiplyHomography(millimetres, scaleHomography(options.mmPerPx))
+  const sheetToImage = options.advanceMm
+    ? multiplyHomography(millimetres, clothTranslationHomography(options.advanceMm))
+    : millimetres
+  const pageToImage = multiplyHomography(sheetToImage, scaleHomography(options.mmPerPx))
   return multiplyHomography(nudgeHomography(options.nudge), pageToImage)
 }
 

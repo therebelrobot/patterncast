@@ -74,9 +74,10 @@ when nothing else works.
 ## Not here
 
 - **Multi-viewer.** One rig, one handheld and one desktop at most — the cap is in the Worker
-  ([#167](https://github.com/therebelrobot/patterncast/issues/167)). The desktop joins data-only
-  for pattern prep; it never receives the camera track, so the rig still has one encoder and one
-  upload. Live video on the desktop is left undone in
+  ([#167](https://github.com/therebelrobot/patterncast/issues/167)); the design note is
+  [`third-desktop.md`](third-desktop.md). The desktop joins data-only for pattern prep; it never
+  receives the camera track, so the rig still has one encoder and one upload. Live video on the
+  desktop is left undone in
   [#169](https://github.com/therebelrobot/patterncast/issues/169).
 - **Stereo or depth.** One camera, one flat plane; the flat-surface caveat from #4 still stands.
 - **Sending the pattern to the rig.** See above.

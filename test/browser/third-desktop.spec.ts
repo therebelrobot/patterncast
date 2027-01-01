@@ -343,8 +343,8 @@ test('the handheld approves the desktop, rejects a malformed handoff, and confir
   await page.getByLabel('Pairing code from the rig').fill(generateCode())
   await page.getByRole('button', { name: 'Connect', exact: true }).click()
 
-  await expect(page.getByRole('button', { name: 'It matches' })).toBeVisible()
-  await page.getByRole('button', { name: 'It matches' }).click()
+  await expect(page.getByRole('button', { name: 'They match — connect' })).toBeVisible()
+  await page.getByRole('button', { name: 'They match — connect' }).click()
   await expect(page.locator('.pair-state.joined').first()).toContainText('Paired.')
 
   // The desktop joins the room; the handheld shows the approve prompt.
