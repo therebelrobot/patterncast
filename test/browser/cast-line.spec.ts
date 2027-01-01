@@ -49,17 +49,19 @@ async function openLineCast(page: Page): Promise<void> {
   await page.getByRole('button', { name: 'Tools', exact: true }).click()
 }
 
-async function closeTools(page: Page): Promise<void> {
-  await page.getByRole('button', { name: 'Done', exact: true }).click()
-  await expect(page.getByRole('dialog', { name: 'Tools' })).toHaveCount(0)
+async function openToolsTab(page: Page, tab: string): Promise<void> {
+  if (await page.getByRole('dialog', { name: 'Tools' }).count() === 0) {
+    await page.getByRole('button', { name: 'Tools', exact: true }).click()
+  }
+  await page.getByRole('tab', { name: tab, exact: true }).click()
 }
 
-async function openTools(page: Page): Promise<void> {
-  await page.getByRole('button', { name: 'Tools', exact: true }).click()
-  await expect(page.getByRole('dialog', { name: 'Tools' })).toBeVisible()
+async function closeTools(page: Page): Promise<void> {
+  await page.getByRole('button', { name: 'Done', exact: true }).click()
 }
 
 async function drawLine(page: Page): Promise<void> {
+  await openToolsTab(page, 'Lines')
   const draw = controls(page).getByRole('button', { name: 'Draw a line' })
   await draw.click()
   await expect(draw).toHaveAttribute('aria-pressed', 'true')
@@ -70,17 +72,19 @@ async function drawLine(page: Page): Promise<void> {
   await page.mouse.down()
   await page.mouse.move(box.x + box.width * 0.66, box.y + box.height * 0.56, { steps: 8 })
   await page.mouse.up()
-  await openTools(page)
-  await expect(controls(page).getByRole('status').filter({ hasText: '1 line' })).toBeVisible()
 }
 
 test('a drawn line reads its length and drives the three edits', async ({ page }) => {
   await openLineCast(page)
+  await openToolsTab(page, 'Lines')
   await expect(controls(page).getByRole('status').filter({ hasText: '0 lines' })).toBeVisible()
   await expect(controls(page).getByRole('button', { name: 'Align grain to line' })).toHaveCount(0)
+  await closeTools(page)
   await shoot(page, '56-before')
 
   await drawLine(page)
+  await openToolsTab(page, 'Lines')
+  await expect(controls(page).getByRole('status').filter({ hasText: '1 line' })).toBeVisible()
   await expect(controls(page).getByRole('button', { name: 'Align grain to line' })).toBeVisible()
   await expect(controls(page).getByRole('button', { name: 'Flip along line' })).toBeVisible()
   await expect(controls(page).getByRole('button', { name: 'Move by line length' })).toBeVisible()
@@ -98,6 +102,7 @@ test('a drawn line reads its length and drives the three edits', async ({ page }
 test('numeric entry sets the line and the line can be stepped and deleted', async ({ page }) => {
   await openLineCast(page)
   await drawLine(page)
+  await openToolsTab(page, 'Lines')
 
   await page.getByRole('textbox', { name: 'Line length', exact: true }).fill('2')
   await page.getByRole('spinbutton', { name: 'Line angle', exact: true }).fill('0')

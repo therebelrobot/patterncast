@@ -15,6 +15,13 @@ async function shoot(page: Page, name: string): Promise<void> {
 const steps = (page: Page) => page.getByRole('navigation', { name: 'Steps' })
 const guides = (page: Page) => page.getByRole('group', { name: 'Alignment guides' })
 
+async function openToolsTab(page: Page, tab: string): Promise<void> {
+  if (await page.getByRole('dialog', { name: 'Tools' }).count() === 0) {
+    await page.getByRole('button', { name: 'Tools', exact: true }).click()
+  }
+  await page.getByRole('tab', { name: tab, exact: true }).click()
+}
+
 async function overlayInk(page: Page): Promise<number> {
   return page.evaluate(() => {
     const canvas = document.querySelector<HTMLCanvasElement>('canvas.overlay')
@@ -59,7 +66,7 @@ test('the guides toggle on the cast canvas, and wrong side follows the mirror', 
   await page.getByLabel('Rectangle height').fill('24')
   await page.getByRole('button', { name: 'Use this calibration' }).click()
   await openCast(page)
-  await page.getByRole('button', { name: 'Tools', exact: true }).click()
+  await openToolsTab(page, 'Guides')
 
   const grid = guides(page).getByLabel('Grid')
   const border = guides(page).getByLabel('Pattern border')
@@ -83,7 +90,9 @@ test('the guides toggle on the cast canvas, and wrong side follows the mirror', 
   await shoot(page, 'guides-geometry')
 
   // Mirroring the piece is what arms the wrong-side mark.
+  await openToolsTab(page, 'Adjust')
   await page.getByRole('group', { name: 'Pattern transform' }).getByRole('button', { name: 'Mirror horizontally' }).click()
+  await openToolsTab(page, 'Guides')
   await wrongSide.check()
   await guides(page).getByRole('combobox', { name: 'Paper' }).selectOption('a4')
   await expect.poll(() => overlayInk(page)).toBeGreaterThan(withGeometry)

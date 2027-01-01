@@ -41,8 +41,17 @@ async function openCast(page: Page): Promise<void> {
   await page.getByRole('button', { name: 'Tools', exact: true }).click()
 }
 
+async function openTools(page: Page): Promise<void> {
+  const dialog = page.getByRole('dialog', { name: 'Tools' })
+  if ((await dialog.count()) === 0) {
+    await page.getByRole('button', { name: 'Tools', exact: true }).click()
+  }
+  await expect(dialog).toBeVisible()
+}
+
 test('the cast buttons mirror, turn and reset the pattern', async ({ page }) => {
   await openCast(page)
+  await openTools(page)
 
   const mirrorH = controls(page).getByRole('button', { name: 'Mirror horizontally' })
   const reset = controls(page).getByRole('button', { name: 'Reset pattern transform' })
@@ -63,10 +72,11 @@ test('the cast buttons mirror, turn and reset the pattern', async ({ page }) => 
 test('the keyboard does the same actions, without touching a focused slider', async ({ page }) => {
   await openCast(page)
 
+  await page.keyboard.press('v')
+  await openTools(page)
+
   const mirrorV = controls(page).getByRole('button', { name: 'Mirror vertically' })
   const reset = controls(page).getByRole('button', { name: 'Reset pattern transform' })
-
-  await page.keyboard.press('v')
   await expect(mirrorV).toHaveAttribute('aria-pressed', 'true')
 
   await page.keyboard.press('r')
@@ -77,6 +87,7 @@ test('the keyboard does the same actions, without touching a focused slider', as
   await expect(reset).toHaveCount(0)
 
   // A slider keeps its own arrow keys; they must not move the pattern out from under the solve.
+  await page.getByRole('button', { name: 'Calibration nudge' }).click()
   await page.getByLabel('Rotation').focus()
   await page.keyboard.press('v')
   await expect(mirrorV).toHaveAttribute('aria-pressed', 'false')

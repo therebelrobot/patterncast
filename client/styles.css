@@ -2260,6 +2260,151 @@ header p {
   border-radius: 0.3rem;
 }
 
+/* --- cast tools sheet (#142) ------------------------------------------- */
+
+.cast-tools-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.4);
+}
+
+.cast-tools-sheet {
+  width: min(100%, 30rem);
+  max-height: 78svh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  padding: 0.75rem 1.1rem calc(1.1rem + env(safe-area-inset-bottom));
+  border-radius: 1rem 1rem 0 0;
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: 0 -12px 32px rgba(0, 0, 0, 0.18);
+}
+
+.cast-tools-handle {
+  width: 2.5rem;
+  height: 0.25rem;
+  margin: 0 auto 0.75rem;
+  border-radius: 999px;
+  background: var(--line);
+}
+
+.cast-tools-head {
+  display: flex;
+  gap: 0.75rem;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 0.75rem;
+}
+
+.cast-tools-head h2 {
+  margin: 0;
+  font-size: var(--text-h2);
+}
+
+.cast-tools-done {
+  min-height: 44px;
+  padding: 0.4rem 1rem;
+  border: 1px solid var(--ink);
+  border-radius: 999px;
+  background: var(--ink);
+  color: var(--paper);
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.cast-tools-tabs {
+  display: flex;
+  gap: 0.35rem;
+  margin-bottom: 0.85rem;
+}
+
+.cast-tools-tabs button {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0.4rem 0.35rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+
+.cast-tools-tabs button[aria-selected='true'] {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--paper);
+  font-weight: 600;
+}
+
+.cast-tools-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.cast-tools-panel .pattern-controls,
+.cast-tools-panel .line-controls,
+.cast-tools-panel .resize-controls,
+.cast-tools-panel .guide-controls {
+  margin-top: 0;
+}
+
+.cast-tools-panel .line-controls {
+  font-size: 0.85rem;
+}
+
+.calibration-nudge {
+  margin-top: 0.25rem;
+}
+
+.nudge-toggle {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 44px;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 0.6rem;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.nudge-toggle[aria-expanded='true'] {
+  border-color: var(--ink);
+}
+
+.calibration-nudge .nudge {
+  margin-top: 0.6rem;
+}
+
+.one-to-one-badge {
+  color: #15803d;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.display-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
 /* --- fullscreen and cloth-first cast (#57, #141) --- */
 
 /*

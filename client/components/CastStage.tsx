@@ -31,7 +31,7 @@ import {
 } from '../castLine'
 import { accuracyLine, accuracyOfDetectedCorners, type Accuracy } from '../accuracy'
 import { AccuracySheet } from './AccuracySheet'
-import { useModalFocus } from './useModalFocus'
+import { ToolsSheet } from './ToolsSheet'
 import {
   GUIDE_IDS,
   GUIDE_LABELS,
@@ -157,8 +157,6 @@ export function CastStage({
   const containerRef = useRef<HTMLDivElement>(null)
   const videoRef = useRef<HTMLVideoElement>(null)
   const overlayRef = useRef<HTMLCanvasElement>(null)
-  const toolsDialogRef = useRef<HTMLDivElement>(null)
-  const toolsTriggerRef = useRef<HTMLElement | null>(null)
   const accuracyTriggerRef = useRef<HTMLElement | null>(null)
   const cornersRef = useRef<readonly Point[] | null>(null)
   const nudgeRef = useRef<Nudge>(NO_NUDGE)
@@ -202,6 +200,7 @@ export function CastStage({
   // make the overlay quietly wrong, so it is refused instead.
   const [cameraMismatch, setCameraMismatch] = useState(false)
   const [toolsOpen, setToolsOpen] = useState(false)
+  const [nudgeOpen, setNudgeOpen] = useState(false)
   const [accuracyOpen, setAccuracyOpen] = useState(false)
 
   useEffect(() => {
@@ -820,16 +819,11 @@ export function CastStage({
   }, [nudgeByStep, zoomable, view, fitView, restoreView, toggleLineMode, selectLine, deleteLine, lineMode, lines, selectedLineId])
 
   const closeTools = useCallback((): void => setToolsOpen(false), [])
-  const openTools = (trigger: HTMLElement): void => {
-    toolsTriggerRef.current = trigger
-    setToolsOpen(true)
-  }
   const closeAccuracy = useCallback((): void => setAccuracyOpen(false), [])
   const openAccuracy = (trigger: HTMLElement): void => {
     accuracyTriggerRef.current = trigger
     setAccuracyOpen(true)
   }
-  useModalFocus(toolsDialogRef, closeTools, toolsTriggerRef.current, toolsOpen)
 
   const commitSize = (): void => {
     const raw = sizeEntry.trim()
@@ -956,7 +950,7 @@ export function CastStage({
         <button
           type="button"
           className="cast-tool-button cast-tool-tools"
-          onClick={(event) => openTools(event.currentTarget)}
+          onClick={() => setToolsOpen(true)}
           aria-haspopup="dialog"
           aria-expanded={toolsOpen}
         >
@@ -982,357 +976,369 @@ export function CastStage({
       </div>
 
       {toolsOpen && (
-        <div className="cast-sheet-backdrop no-print" onMouseDown={closeTools}>
-          <div
-            ref={toolsDialogRef}
-            className="cast-sheet cast-tools-sheet"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="cast-tools-title"
-            onMouseDown={(event) => event.stopPropagation()}
-          >
-            <div className="cast-sheet-handle" aria-hidden="true" />
-            <div className="cast-sheet-head">
-              <h2 id="cast-tools-title">Tools</h2>
-              <button type="button" className="cast-sheet-done" onClick={closeTools}>
-                Done
-              </button>
-            </div>
-            <div className="cast-tools-body">
-      <div className="pattern-controls no-print" role="group" aria-label="Pattern transform">
-        <button
-          type="button"
-          aria-label="Mirror horizontally"
-          aria-keyshortcuts="H"
-          aria-pressed={patternTransform.flipH}
-          onClick={() => setPatternTransform((current) => mirrorPattern(current, 'horizontal'))}
-        >
-          Mirror H <kbd>H</kbd>
-        </button>
-        <button
-          type="button"
-          aria-label="Mirror vertically"
-          aria-keyshortcuts="V"
-          aria-pressed={patternTransform.flipV}
-          onClick={() => setPatternTransform((current) => mirrorPattern(current, 'vertical'))}
-        >
-          Mirror V <kbd>V</kbd>
-        </button>
-        <button
-          type="button"
-          aria-label="Rotate clockwise"
-          aria-keyshortcuts="R"
-          onClick={() => setPatternTransform((current) => rotatePattern(current, 1))}
-        >
-          Turn ↻ <kbd>R</kbd>
-        </button>
-        <button
-          type="button"
-          aria-label="Rotate anticlockwise"
-          aria-keyshortcuts="C"
-          onClick={() => setPatternTransform((current) => rotatePattern(current, -1))}
-        >
-          Turn ↺ <kbd>C</kbd>
-        </button>
-        {isTransformed(patternTransform) && (
-          <button
-            type="button"
-            aria-label="Reset pattern transform"
-            aria-keyshortcuts="0"
-            className="link"
-            onClick={() => setPatternTransform(NO_PATTERN_TRANSFORM)}
-          >
-            Reset pattern <kbd>0</kbd>
-          </button>
-        )}
-      </div>
-
-      <div className="line-controls no-print" role="group" aria-label="Cast line">
-        <button
-          type="button"
-          aria-label="Draw a line"
-          aria-pressed={lineMode}
-          onClick={toggleLineMode}
-        >
-          {lineMode ? 'Drawing…' : 'Draw line'} <kbd>L</kbd>
-        </button>
-        <output aria-live="polite">
-          {lines.length} {lines.length === 1 ? 'line' : 'lines'}
-        </output>
-        {lines.length > 0 && (
-          <>
-            <button
-              type="button"
-              aria-label="Previous line"
-              onClick={() => selectLine(nextLineId(lines, selectedLineId, -1))}
-            >
-              ‹ Prev
-            </button>
-            <button
-              type="button"
-              aria-label="Next line"
-              onClick={() => selectLine(nextLineId(lines, selectedLineId, 1))}
-            >
-              Next ›
-            </button>
-            <button type="button" aria-label="Delete line" disabled={!selectedLine} onClick={deleteLine}>
-              Delete
-            </button>
-            <div className="line-list" role="group" aria-label="Lines">
-              {lines.map((line, index) => (
+        <ToolsSheet
+          onClose={closeTools}
+          adjust={
+            <>
+              <div className="pattern-controls" role="group" aria-label="Pattern transform">
                 <button
-                  key={line.id}
                   type="button"
-                  aria-label={`Line ${index + 1}`}
-                  aria-pressed={line.id === selectedLineId}
-                  onClick={() => selectLine(line.id)}
+                  aria-label="Mirror horizontally"
+                  aria-keyshortcuts="H"
+                  aria-pressed={patternTransform.flipH}
+                  onClick={() => setPatternTransform((current) => mirrorPattern(current, 'horizontal'))}
                 >
-                  {index + 1}
+                  Mirror H <kbd>H</kbd>
                 </button>
-              ))}
-            </div>
-          </>
-        )}
-        {selectedLine && (
-          <>
-            <output aria-live="polite">
-              {formatLength(lineLengthMm(selectedLine, effectiveMmPerPx()), unit)}
-            </output>
-            <label>
-              Length
-              <input
-                aria-label="Line length"
-                type="text"
-                inputMode="decimal"
-                value={lengthEntry}
-                onChange={(event) => setLengthEntry(event.target.value)}
-              />
-            </label>
-            <label>
-              Angle
-              <input
-                aria-label="Line angle"
-                type="number"
-                step="0.1"
-                value={angleEntry}
-                onChange={(event) => setAngleEntry(event.target.value)}
-              />
-            </label>
-            <button type="button" aria-label="Set line by numbers" onClick={applyNumeric}>
-              Set
-            </button>
-            <button
-              type="button"
-              aria-label="Align grain to line"
-              onClick={() =>
-                applyLineEdit(
-                  alignGrainHomography(selectedLine, {
-                    width: pattern?.outline.widthPx ?? 0,
-                    height: pattern?.outline.heightPx ?? 0
-                  })
-                )
-              }
-            >
-              Align grain
-            </button>
-            <button
-              type="button"
-              aria-label="Flip along line"
-              onClick={() => applyLineEdit(flipAboutLineHomography(selectedLine))}
-            >
-              Flip along
-            </button>
-            <button
-              type="button"
-              aria-label="Move by line length"
-              onClick={() => applyLineEdit(moveByLineHomography(selectedLine))}
-            >
-              Move by length
-            </button>
-          </>
-        )}
-        {lineEdited && (
-          <button type="button" aria-label="Reset line edits" className="link" onClick={resetLineEdits}>
-            Reset line edits
-          </button>
-        )}
-      </div>
-      {selectedLine && (
-        <p className="line-note no-print">
-          Length is measured on the pattern. The overlay still assumes a flat surface, so treat the
-          line as a cutting guide, not a guarantee.
-        </p>
-      )}
+                <button
+                  type="button"
+                  aria-label="Mirror vertically"
+                  aria-keyshortcuts="V"
+                  aria-pressed={patternTransform.flipV}
+                  onClick={() => setPatternTransform((current) => mirrorPattern(current, 'vertical'))}
+                >
+                  Mirror V <kbd>V</kbd>
+                </button>
+                <button
+                  type="button"
+                  aria-label="Rotate clockwise"
+                  aria-keyshortcuts="R"
+                  onClick={() => setPatternTransform((current) => rotatePattern(current, 1))}
+                >
+                  Turn ↻ <kbd>R</kbd>
+                </button>
+                <button
+                  type="button"
+                  aria-label="Rotate anticlockwise"
+                  aria-keyshortcuts="C"
+                  onClick={() => setPatternTransform((current) => rotatePattern(current, -1))}
+                >
+                  Turn ↺ <kbd>C</kbd>
+                </button>
+                {isTransformed(patternTransform) && (
+                  <button
+                    type="button"
+                    aria-label="Reset pattern transform"
+                    aria-keyshortcuts="0"
+                    className="link"
+                    onClick={() => setPatternTransform(NO_PATTERN_TRANSFORM)}
+                  >
+                    Reset pattern <kbd>0</kbd>
+                  </button>
+                )}
+              </div>
 
-      <div className="resize-controls no-print" role="group" aria-label="Pattern size">
-        <label htmlFor="resize-percent">Pattern size</label>
-        <button
-          type="button"
-          aria-label="Smaller pattern"
-          onClick={() =>
-            setPatternTransform((current) =>
-              resizePattern(current, current.resizePercent - RESIZE_STEP_PERCENT)
-            )
-          }
-        >
-          −
-        </button>
-        <input
-          id="resize-percent"
-          type="number"
-          inputMode="numeric"
-          min={MIN_RESIZE_PERCENT}
-          max={MAX_RESIZE_PERCENT}
-          step={1}
-          value={sizeEntry}
-          onChange={(event) => {
-            const value = event.target.value
-            setSizeEntry(value)
-            if (value.trim() === '') return
-            const parsed = Number(value)
-            if (
-              Number.isFinite(parsed) &&
-              parsed >= MIN_RESIZE_PERCENT &&
-              parsed <= MAX_RESIZE_PERCENT
-            ) {
-              setPatternTransform((current) => resizePattern(current, parsed))
-            }
-          }}
-          onBlur={commitSize}
-          onKeyDown={(event) => {
-            if (event.key === 'Enter') {
-              event.preventDefault()
-              commitSize()
-            }
-          }}
-        />
-        <button
-          type="button"
-          aria-label="Larger pattern"
-          onClick={() =>
-            setPatternTransform((current) =>
-              resizePattern(current, current.resizePercent + RESIZE_STEP_PERCENT)
-            )
-          }
-        >
-          +
-        </button>
-        <output aria-live="polite">{patternTransform.resizePercent}%</output>
-        {isResized(patternTransform) && <span className="not-one-to-one-badge">NOT 1:1</span>}
-        {isResized(patternTransform) && (
-          <button
-            type="button"
-            className="link"
-            onClick={() => setPatternTransform((current) => resizePattern(current, 100))}
-          >
-            Back to 100%
-          </button>
-        )}
-      </div>
-
-      <div className="guide-controls no-print" role="group" aria-label="Alignment guides">
-        <span className="guide-title">Alignment guides</span>
-        {GUIDE_IDS.map((id) => (
-          <label key={id} className="guide-toggle">
-            <input
-              type="checkbox"
-              checked={activeGuides[id]}
-              onChange={(event) =>
-                setActiveGuides((current) => ({ ...current, [id]: event.target.checked }))
-              }
-            />
-            {GUIDE_LABELS[id]}
-          </label>
-        ))}
-        {activeGuides.paper && (
-          <label className="guide-paper">
-            Paper
-            <select value={guidePaper} onChange={(event) => setGuidePaper(event.target.value as PaperId)}>
-              {PAPER_IDS.map((id) => (
-                <option key={id} value={id}>
-                  {PAPER_SIZES[id].name}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
-      </div>
-
-      <div className="nudge no-print">
-        <div className="line-colour-controls" role="group" aria-label="Overlay colour">
-          <span className="line-colour-label">Line colour</span>
-          {LINE_COLOUR_PRESETS.map((preset) => {
-            const { core, halo } = swatchOf(preset)
-            return (
-              <button
-                key={preset.id}
-                type="button"
-                aria-label={preset.label}
-                aria-pressed={lineColourId === preset.id}
-                onClick={() => setLineColourId(preset.id)}
-              >
-                <span
-                  className="line-colour-swatch"
-                  style={{ background: core, borderColor: halo }}
+              <div className="resize-controls" role="group" aria-label="Pattern size">
+                <label htmlFor="resize-percent">Pattern size</label>
+                <button
+                  type="button"
+                  aria-label="Smaller pattern"
+                  onClick={() =>
+                    setPatternTransform((current) =>
+                      resizePattern(current, current.resizePercent - RESIZE_STEP_PERCENT)
+                    )
+                  }
+                >
+                  −
+                </button>
+                <input
+                  id="resize-percent"
+                  type="number"
+                  inputMode="numeric"
+                  min={MIN_RESIZE_PERCENT}
+                  max={MAX_RESIZE_PERCENT}
+                  step={1}
+                  value={sizeEntry}
+                  onChange={(event) => {
+                    const value = event.target.value
+                    setSizeEntry(value)
+                    if (value.trim() === '') return
+                    const parsed = Number(value)
+                    if (
+                      Number.isFinite(parsed) &&
+                      parsed >= MIN_RESIZE_PERCENT &&
+                      parsed <= MAX_RESIZE_PERCENT
+                    ) {
+                      setPatternTransform((current) => resizePattern(current, parsed))
+                    }
+                  }}
+                  onBlur={commitSize}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter') {
+                      event.preventDefault()
+                      commitSize()
+                    }
+                  }}
                 />
-                {preset.label}
-              </button>
-            )
-          })}
-        </div>
-        <Slider
-          label="Line thickness"
-          value={lineThickness}
-          min={MIN_LINE_THICKNESS}
-          max={MAX_LINE_THICKNESS}
-          step={0.25}
-          format={(v) => `${v.toFixed(2)}×`}
-          onChange={setLineThickness}
-        />
-        <Slider
-          label="Scale"
-          value={nudge.scale}
-          min={0.9}
-          max={1.1}
-          step={0.001}
-          format={(v) => `${(v * 100).toFixed(1)}%`}
-          onChange={(scale) => setNudge((n) => ({ ...n, scale }))}
-        />
-        <Slider
-          label="Rotation"
-          value={nudge.rotation}
-          min={-0.1}
-          max={0.1}
-          step={0.001}
-          format={(v) => `${((v * 180) / Math.PI).toFixed(1)}°`}
-          onChange={(rotation) => setNudge((n) => ({ ...n, rotation }))}
-        />
-        <Slider
-          label="Shift X"
-          value={nudge.offsetX}
-          min={-200}
-          max={200}
-          step={1}
-          format={(v) => `${Math.round(v)} px`}
-          onChange={(offsetX) => setNudge((n) => ({ ...n, offsetX }))}
-        />
-        <Slider
-          label="Shift Y"
-          value={nudge.offsetY}
-          min={-200}
-          max={200}
-          step={1}
-          format={(v) => `${Math.round(v)} px`}
-          onChange={(offsetY) => setNudge((n) => ({ ...n, offsetY }))}
-        />
-        <button type="button" className="link" onClick={() => setNudge(NO_NUDGE)}>
-          Reset nudge
-        </button>
-      </div>
+                <button
+                  type="button"
+                  aria-label="Larger pattern"
+                  onClick={() =>
+                    setPatternTransform((current) =>
+                      resizePattern(current, current.resizePercent + RESIZE_STEP_PERCENT)
+                    )
+                  }
+                >
+                  +
+                </button>
+                <output aria-live="polite">{patternTransform.resizePercent}%</output>
+                {isResized(patternTransform) ? (
+                  <span className="not-one-to-one-badge">NOT 1:1</span>
+                ) : (
+                  <span className="one-to-one-badge">1:1</span>
+                )}
+                {isResized(patternTransform) && (
+                  <button
+                    type="button"
+                    className="link"
+                    onClick={() => setPatternTransform((current) => resizePattern(current, 100))}
+                  >
+                    Back to 100%
+                  </button>
+                )}
+              </div>
 
+              <div className="calibration-nudge">
+                <button
+                  type="button"
+                  className="nudge-toggle"
+                  aria-expanded={nudgeOpen}
+                  aria-controls="calibration-nudge-panel"
+                  onClick={() => setNudgeOpen((open) => !open)}
+                >
+                  Calibration nudge
+                  <span aria-hidden="true">{nudgeOpen ? '−' : '+'}</span>
+                </button>
+                {nudgeOpen && (
+                  <div id="calibration-nudge-panel" className="nudge">
+                    <Slider
+                      label="Scale"
+                      value={nudge.scale}
+                      min={0.9}
+                      max={1.1}
+                      step={0.001}
+                      format={(v) => `${(v * 100).toFixed(1)}%`}
+                      onChange={(scale) => setNudge((n) => ({ ...n, scale }))}
+                    />
+                    <Slider
+                      label="Rotation"
+                      value={nudge.rotation}
+                      min={-0.1}
+                      max={0.1}
+                      step={0.001}
+                      format={(v) => `${((v * 180) / Math.PI).toFixed(1)}°`}
+                      onChange={(rotation) => setNudge((n) => ({ ...n, rotation }))}
+                    />
+                    <Slider
+                      label="Shift X"
+                      value={nudge.offsetX}
+                      min={-200}
+                      max={200}
+                      step={1}
+                      format={(v) => `${Math.round(v)} px`}
+                      onChange={(offsetX) => setNudge((n) => ({ ...n, offsetX }))}
+                    />
+                    <Slider
+                      label="Shift Y"
+                      value={nudge.offsetY}
+                      min={-200}
+                      max={200}
+                      step={1}
+                      format={(v) => `${Math.round(v)} px`}
+                      onChange={(offsetY) => setNudge((n) => ({ ...n, offsetY }))}
+                    />
+                    <button type="button" className="link" onClick={() => setNudge(NO_NUDGE)}>
+                      Reset nudge
+                    </button>
+                  </div>
+                )}
+              </div>
+            </>
+          }
+          lines={
+            <>
+              <div className="line-controls" role="group" aria-label="Cast line">
+                <button
+                  type="button"
+                  aria-label="Draw a line"
+                  aria-pressed={lineMode}
+                  onClick={toggleLineMode}
+                >
+                  {lineMode ? 'Drawing…' : 'Draw line'} <kbd>L</kbd>
+                </button>
+                <output aria-live="polite">
+                  {lines.length} {lines.length === 1 ? 'line' : 'lines'}
+                </output>
+                {lines.length > 0 && (
+                  <>
+                    <button
+                      type="button"
+                      aria-label="Previous line"
+                      onClick={() => selectLine(nextLineId(lines, selectedLineId, -1))}
+                    >
+                      ‹ Prev
+                    </button>
+                    <button
+                      type="button"
+                      aria-label="Next line"
+                      onClick={() => selectLine(nextLineId(lines, selectedLineId, 1))}
+                    >
+                      Next ›
+                    </button>
+                    <button type="button" aria-label="Delete line" disabled={!selectedLine} onClick={deleteLine}>
+                      Delete
+                    </button>
+                    <div className="line-list" role="group" aria-label="Lines">
+                      {lines.map((line, index) => (
+                        <button
+                          key={line.id}
+                          type="button"
+                          aria-label={`Line ${index + 1}`}
+                          aria-pressed={line.id === selectedLineId}
+                          onClick={() => selectLine(line.id)}
+                        >
+                          {index + 1}
+                        </button>
+                      ))}
+                    </div>
+                  </>
+                )}
+                {selectedLine && (
+                  <>
+                    <output aria-live="polite">
+                      {formatLength(lineLengthMm(selectedLine, effectiveMmPerPx()), unit)}
+                    </output>
+                    <label>
+                      Length
+                      <input
+                        aria-label="Line length"
+                        type="text"
+                        inputMode="decimal"
+                        value={lengthEntry}
+                        onChange={(event) => setLengthEntry(event.target.value)}
+                      />
+                    </label>
+                    <label>
+                      Angle
+                      <input
+                        aria-label="Line angle"
+                        type="number"
+                        step="0.1"
+                        value={angleEntry}
+                        onChange={(event) => setAngleEntry(event.target.value)}
+                      />
+                    </label>
+                    <button type="button" aria-label="Set line by numbers" onClick={applyNumeric}>
+                      Set
+                    </button>
+                    <button
+                      type="button"
+                      aria-label="Align grain to line"
+                      onClick={() =>
+                        applyLineEdit(
+                          alignGrainHomography(selectedLine, {
+                            width: pattern?.outline.widthPx ?? 0,
+                            height: pattern?.outline.heightPx ?? 0
+                          })
+                        )
+                      }
+                    >
+                      Align grain
+                    </button>
+                    <button
+                      type="button"
+                      aria-label="Flip along line"
+                      onClick={() => applyLineEdit(flipAboutLineHomography(selectedLine))}
+                    >
+                      Flip along
+                    </button>
+                    <button
+                      type="button"
+                      aria-label="Move by line length"
+                      onClick={() => applyLineEdit(moveByLineHomography(selectedLine))}
+                    >
+                      Move by length
+                    </button>
+                  </>
+                )}
+                {lineEdited && (
+                  <button type="button" aria-label="Reset line edits" className="link" onClick={resetLineEdits}>
+                    Reset line edits
+                  </button>
+                )}
+              </div>
+              {selectedLine && (
+                <p className="line-note">
+                  Length is measured on the pattern. The overlay still assumes a flat surface, so treat
+                  the line as a cutting guide, not a guarantee.
+                </p>
+              )}
+            </>
+          }
+          guides={
+            <div className="guide-controls" role="group" aria-label="Alignment guides">
+              <span className="guide-title">Alignment guides</span>
+              {GUIDE_IDS.map((id) => (
+                <label key={id} className="guide-toggle">
+                  <input
+                    type="checkbox"
+                    checked={activeGuides[id]}
+                    onChange={(event) =>
+                      setActiveGuides((current) => ({ ...current, [id]: event.target.checked }))
+                    }
+                  />
+                  {GUIDE_LABELS[id]}
+                </label>
+              ))}
+              {activeGuides.paper && (
+                <label className="guide-paper">
+                  Paper
+                  <select value={guidePaper} onChange={(event) => setGuidePaper(event.target.value as PaperId)}>
+                    {PAPER_IDS.map((id) => (
+                      <option key={id} value={id}>
+                        {PAPER_SIZES[id].name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
             </div>
-          </div>
-        </div>
+          }
+          display={
+            <div className="display-controls">
+              <div className="line-colour-controls" role="group" aria-label="Overlay colour">
+                <span className="line-colour-label">Line colour</span>
+                {LINE_COLOUR_PRESETS.map((preset) => {
+                  const { core, halo } = swatchOf(preset)
+                  return (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      aria-label={preset.label}
+                      aria-pressed={lineColourId === preset.id}
+                      onClick={() => setLineColourId(preset.id)}
+                    >
+                      <span
+                        className="line-colour-swatch"
+                        style={{ background: core, borderColor: halo }}
+                      />
+                      {preset.label}
+                    </button>
+                  )
+                })}
+              </div>
+              <Slider
+                label="Line thickness"
+                value={lineThickness}
+                min={MIN_LINE_THICKNESS}
+                max={MAX_LINE_THICKNESS}
+                step={0.25}
+                format={(v) => `${v.toFixed(2)}×`}
+                onChange={setLineThickness}
+              />
+            </div>
+          }
+        />
       )}
 
       {accuracyOpen && (

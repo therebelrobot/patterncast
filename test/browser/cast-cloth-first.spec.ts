@@ -133,7 +133,7 @@ test('a live cast fills the phone, puts the chips over the picture and opens the
   await expect(page.getByRole('button', { name: 'Accuracy', exact: true })).toBeFocused()
 })
 
-test('the Tools sheet keeps every cast control reachable until the tabbed sheet lands', async ({
+test('the Tools sheet keeps every cast control reachable across its tabs', async ({
   page
 }) => {
   await openManualCast(page)
@@ -142,9 +142,15 @@ test('the Tools sheet keeps every cast control reachable until the tabbed sheet 
   const tools = page.getByRole('dialog', { name: 'Tools' })
   await expect(tools).toBeVisible()
   expect(await page.evaluate(() => document.body.style.overflow)).toBe('hidden')
-  for (const group of ['Pattern transform', 'Cast line', 'Pattern size', 'Alignment guides', 'Overlay colour']) {
-    await expect(tools.getByRole('group', { name: group })).toBeVisible()
-  }
+  await expect(tools.getByRole('group', { name: 'Pattern transform' })).toBeVisible()
+  await expect(tools.getByRole('group', { name: 'Pattern size' })).toBeVisible()
+  await tools.getByRole('tab', { name: 'Lines', exact: true }).click()
+  await expect(tools.getByRole('group', { name: 'Cast line' })).toBeVisible()
+  await tools.getByRole('tab', { name: 'Guides', exact: true }).click()
+  await expect(tools.getByRole('group', { name: 'Alignment guides' })).toBeVisible()
+  await tools.getByRole('tab', { name: 'Display', exact: true }).click()
+  await expect(tools.getByRole('group', { name: 'Overlay colour' })).toBeVisible()
+  await tools.getByRole('tab', { name: 'Adjust', exact: true }).click()
   await shoot(page, '141-cast-tools-after-390x844')
 
   await tools.getByRole('group', { name: 'Pattern size' }).getByRole('button', { name: 'Larger pattern' }).click()

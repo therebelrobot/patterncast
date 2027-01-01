@@ -54,6 +54,7 @@ test('the resize control is separate from the calibration nudge', async ({ page 
 
   await expect(input).toHaveValue('100')
   await expect(output).toHaveText('100%')
+  await expect(size(page).locator('.one-to-one-badge')).toHaveText('1:1')
   await expect(back).toHaveCount(0)
   await expect(scaleChip).toHaveText('1:1')
   await expect(page.locator('.not-one-to-one')).toHaveCount(0)
@@ -79,6 +80,7 @@ test('the resize control is separate from the calibration nudge', async ({ page 
 
   await page.getByRole('button', { name: 'Tools', exact: true }).click()
   // The calibration sliders are untouched: a deliberate resize is not a correction to the solve.
+  await page.getByRole('button', { name: 'Calibration nudge' }).click()
   await expect(page.getByLabel('Scale')).toHaveValue('1')
 
   await back.click()
