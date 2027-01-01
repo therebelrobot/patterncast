@@ -59,6 +59,7 @@ test('the guides toggle on the cast canvas, and wrong side follows the mirror', 
   await page.getByLabel('Rectangle height').fill('24')
   await page.getByRole('button', { name: 'Use this calibration' }).click()
   await openCast(page)
+  await page.getByRole('button', { name: 'Tools', exact: true }).click()
 
   const grid = guides(page).getByLabel('Grid')
   const border = guides(page).getByLabel('Pattern border')

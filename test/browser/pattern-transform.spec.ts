@@ -38,6 +38,7 @@ async function openCast(page: Page): Promise<void> {
   await page.goto('/app/')
   await loadPattern(page)
   await steps(page).getByRole('button', { name: 'Cast', exact: true }).click()
+  await page.getByRole('button', { name: 'Tools', exact: true }).click()
 }
 
 test('the cast buttons mirror, turn and reset the pattern', async ({ page }) => {
