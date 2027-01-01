@@ -105,9 +105,8 @@ export function CalibrationScreen({
   const suggested = printer ? clampCorrection(correction / printer.factor) : null
   const paperName = PAPER_SIZES[paper].name
   const compensated = correction !== 1
-  const verified =
-    !compensated && printer !== null && Math.abs(printer.factor - 1) < 0.002
-  const offScale = !compensated && printer !== null && !verified
+  const verified = printer !== null && Math.abs(printer.factor - 1) < 0.002
+  const offScale = printer !== null && !verified
 
   function compensate(): void {
     if (suggested === null) return
@@ -150,23 +149,27 @@ export function CalibrationScreen({
   )
 
   const manualActive = calibration.method === 'manual'
-  const printedReadiness = compensated ? (
+  const printedReadiness = verified ? (
     <ReadyCard
       tone="ready"
       title="Calibration ready"
-      detail={`Compensated ×${correction.toFixed(3)}. Print again and re-measure — the ruler should read ${rulerLabel}.`}
-    />
-  ) : verified ? (
-    <ReadyCard
-      tone="ready"
-      title="Calibration ready"
-      detail={`Verified at true size · ${rulerLabel} ruler · ${paperName}.`}
+      detail={
+        compensated
+          ? `Verified at true size · compensated ×${correction.toFixed(3)} · ${rulerLabel} ruler · ${paperName}.`
+          : `Verified at true size · ${rulerLabel} ruler · ${paperName}.`
+      }
     />
   ) : offScale && printerPercent !== null ? (
     <ReadyCard
       tone="attention"
       title="Printer not at true size"
       detail={`Printer prints at ${printerPercent.toFixed(1)}% — compensate to make the next sheet true size.`}
+    />
+  ) : compensated ? (
+    <ReadyCard
+      tone="ready"
+      title="Calibration ready"
+      detail={`Compensated ×${correction.toFixed(3)}. Print again and re-measure — the ruler should read ${rulerLabel}.`}
     />
   ) : (
     <ReadyCard
@@ -313,16 +316,35 @@ export function CalibrationScreen({
 
             {printer && printerPercent !== null && suggested !== null && (
               <p className="scale-result" role="status">
-                Your printer prints at <strong>{printerPercent.toFixed(1)}%</strong> of true size. The
-                next sheet is drawn ×{suggested.toFixed(3)} so it prints true size.
+                {verified && compensated ? (
+                  <>This compensated sheet reads true size at ×{correction.toFixed(3)}.</>
+                ) : (
+                  <>
+                    Your printer prints at <strong>{printerPercent.toFixed(1)}%</strong> of true
+                    size. The next sheet is drawn ×{suggested.toFixed(3)} so it prints true size.
+                  </>
+                )}
               </p>
             )}
 
             {correction !== 1 && (
               <p className="scale-result">
-                Compensating ×{correction.toFixed(3)}. Print again and re-measure — when the ruler reads{' '}
-                {rulerLabel}, you are done.{' '}
-                <button type="button" className="link" onClick={() => setCorrection(1)}>
+                {verified ? (
+                  <>Compensated ×{correction.toFixed(3)} — verified at true size. </>
+                ) : (
+                  <>
+                    Compensating ×{correction.toFixed(3)}. Print again and re-measure — when the
+                    ruler reads {rulerLabel}, you are done.{' '}
+                  </>
+                )}
+                <button
+                  type="button"
+                  className="link"
+                  onClick={() => {
+                    setCorrection(1)
+                    setMeasured('')
+                  }}
+                >
                   Reset
                 </button>
               </p>

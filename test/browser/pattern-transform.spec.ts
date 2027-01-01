@@ -18,16 +18,35 @@ async function shoot(page: Page, name: string): Promise<void> {
   await page.screenshot({ path: join(SHOTS_DIR, `${name}.png`) })
 }
 
+const SHAPE_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="100mm" height="100mm" viewBox="0 0 100 100">
+  <path d="M0 0 H100 V100 H0 Z" />
+</svg>`
+
+async function loadPattern(page: Page): Promise<void> {
+  await page.locator('input[type="file"]').setInputFiles({
+    name: 'square.svg',
+    mimeType: 'image/svg+xml',
+    buffer: Buffer.from(SHAPE_SVG)
+  })
+  await expect(page.getByText('Pattern ready · true size known')).toBeVisible()
+}
+
 const steps = (page: Page) => page.getByRole('navigation', { name: 'Steps' })
 const controls = (page: Page) => page.getByRole('group', { name: 'Pattern transform' })
 
 async function openCast(page: Page): Promise<void> {
   await page.goto('/app/')
+  await loadPattern(page)
   await steps(page).getByRole('button', { name: 'Cast', exact: true }).click()
+  await page.getByRole('button', { name: 'Tools', exact: true }).click()
 }
 
 async function openTools(page: Page): Promise<void> {
-  await page.getByRole('button', { name: 'Tools', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: 'Tools' })
+  if ((await dialog.count()) === 0) {
+    await page.getByRole('button', { name: 'Tools', exact: true }).click()
+  }
+  await expect(dialog).toBeVisible()
 }
 
 test('the cast buttons mirror, turn and reset the pattern', async ({ page }) => {

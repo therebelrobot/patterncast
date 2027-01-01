@@ -12,6 +12,19 @@ import { TICKET_TTL_MS } from '../../shared/ticket'
  * the same expiry callback runs without waiting.
  */
 
+const SHAPE_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="100mm" height="100mm" viewBox="0 0 100 100">
+  <path d="M0 0 H100 V100 H0 Z" />
+</svg>`
+
+async function loadPattern(page: Page): Promise<void> {
+  await page.locator('input[type="file"]').setInputFiles({
+    name: 'square.svg',
+    mimeType: 'image/svg+xml',
+    buffer: Buffer.from(SHAPE_SVG)
+  })
+  await expect(page.getByText('Pattern ready · true size known')).toBeVisible()
+}
+
 const steps = (page: Page) => page.getByRole('navigation', { name: 'Steps' })
 
 test('an expired rig ticket releases the stopped camera and Cast opens the local camera', async ({
@@ -44,13 +57,15 @@ test('an expired rig ticket releases the stopped camera and Cast opens the local
   )
 
   await page.goto('/app/')
+  await loadPattern(page)
   await steps(page).getByRole('button', { name: 'Cast', exact: true }).click()
   await page.getByRole('button', { name: 'Source', exact: true }).click()
   await page.getByRole('button', { name: 'This device has the camera' }).click()
   await expect(page.locator('.pair-state')).toContainText('Waiting for the handheld')
 
   await expect(page.locator('.pair-state')).toContainText('That code expired. Start a new one.')
-  await expect(page.getByRole('button', { name: 'New code' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Pair again' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Use this device alone' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Stop', exact: true })).toBeVisible()
 
   const acquired = await page.evaluate(() =>
