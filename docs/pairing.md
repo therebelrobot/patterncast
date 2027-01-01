@@ -51,9 +51,14 @@ currently on a pairing screen.
 - A room **opens on the rig's first join** and refuses every join after **10 minutes** from that
   moment. The clock is the Worker's, not the device's — a phone with a bad clock cannot extend its
   own window.
-- Once **two peers** have been in the room, it is **paired** and admits no further peer for the rest
-  of the window, even if one of the two disconnects. Re-pairing means a new code, which is what
-  [#7](https://github.com/therebelrobot/patterncast/issues/7) needs anyway.
+- The **handheld joins after the rig** and spends the pairing (`pairedAt`). After that, no new rig
+  or handheld is admitted for the rest of the window, even if one of the two disconnects.
+  Re-pairing means a new code, which is what [#7](https://github.com/therebelrobot/patterncast/issues/7)
+  needs anyway.
+- A **desktop** (the third shared role, [#167](https://github.com/therebelrobot/patterncast/issues/167))
+  joins only while the window is open, the paired rig and handheld are both connected, and no other
+  desktop is connected. It does not change the room record; it leaves and rejoins without disturbing
+  the pair, and the handheld approves every join again. A fourth peer is always refused.
 - A **fresh random code per session** is what makes expiry meaningful across sessions. Replaying an
   old code derives the same room, but there is no rig waiting in it: the rig mints a new code every
   time its pairing screen starts.
@@ -92,6 +97,9 @@ instead of by string comparison. Until it is confirmed, the handheld refuses to 
 | rig's `hello` fingerprint == ticket | handheld | on `peer-joined` |
 | SDP `a=fingerprint` == ticket | handheld | on the offer/answer ([#7](https://github.com/therebelrobot/patterncast/issues/7)) |
 | short fingerprint == rig's screen | person | manual code entry only |
+| desktop fingerprint == handheld's screen | person | desktop join and rejoin |
+| desktop offer SDP `a=fingerprint` == approved desktop | handheld | desktop handoff |
+| handheld answer SDP `a=fingerprint` == handheld `hello` | desktop | desktop handoff |
 
 The rig sends its fingerprint in `hello` and the handheld compares it to the ticket. A peer that
 joined first and claims `role: 'rig'` still cannot pass: it does not know the fingerprint the
@@ -99,11 +107,13 @@ ticket carries. The SDP check in #7 binds that claim to the keys the media will 
 
 ## What the Worker is allowed to keep
 
-Two timestamps per room — when it opened, and when it paired — written to Durable Object storage so
-they survive hibernation, and **deleted by an alarm at the end of the window**. Nothing else: no
-code, no room name beyond the DO's own id, no fingerprint, no SDP, no pattern, no frame. This is
-the "nothing stored" rule from `AGENTS.md`, and the only reason the timestamps exist at all is that
-memory would not survive hibernation and the single-use promise is worth one small record.
+Two timestamps per room — when it opened, and when it paired — plus the TURN mint counter, written
+to Durable Object storage so they survive hibernation, and **deleted by an alarm at the end of the
+window**. Nothing else: no code, no room name beyond the DO's own id, no fingerprint, no SDP, no
+pattern, no frame. Which roles are connected and each peer's per-session routing id live only on
+the WebSocket attachment and are gone when the socket closes. This is the "nothing stored" rule
+from `AGENTS.md`, and the only reason the timestamps exist at all is that memory would not survive
+hibernation and the single-use promise is worth one small record.
 
 ## Clock skew
 
@@ -122,10 +132,9 @@ the room, so switching the relay off switches the whole bill off.
 
 ## Not done here
 
-- **A third peer in the room.** The two-peer cap and the single-use promise are what this design
-  built. A shared desktop role is explored in
-  [#62](https://github.com/therebelrobot/patterncast/issues/62); if it lands, the cap, the
-  `pairedAt` rule and the admission path all have to be restated.
+- **A fourth peer, or a second desktop.** The room admits one rig, one handheld and one desktop
+  ([#167](https://github.com/therebelrobot/patterncast/issues/167)); live video on the desktop is
+  left undone in [#169](https://github.com/therebelrobot/patterncast/issues/169).
 - **In-app QR scanning.** Deliberate; see above.
 - **Permanent revocation of a used code.** The window and the per-session code cover it; keeping a
   spent-code list forever would be storage that outlives the room.

@@ -2,6 +2,7 @@ import { test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { build } from 'esbuild'
 import { Miniflare, convertV4MiniflareOptions } from 'miniflare'
+import type { Role } from '../../shared/protocol'
 import { deriveRoom, generateCode } from '../../shared/ticket'
 
 /**
@@ -103,11 +104,15 @@ async function newRoom(): Promise<{ url: string; code: string }> {
 async function connect(
   instance: Miniflare,
   url: string,
+  role: Role = 'rig',
+  peer: string = role,
   headers: Record<string, string> = {}
 ): Promise<RoomSocket> {
-  const response = await instance.dispatchFetch(url, {
-    headers: { Upgrade: 'websocket', ...headers }
-  })
+  const separator = url.includes('?') ? '&' : '?'
+  const response = await instance.dispatchFetch(
+    `${url}${separator}role=${role}&peer=${encodeURIComponent(peer)}`,
+    { headers: { Upgrade: 'websocket', ...headers } }
+  )
   const socket = response.webSocket as RoomSocket | null
   if (!socket) throw new Error(`no websocket on a ${response.status} response`)
   socket.accept()
@@ -134,13 +139,19 @@ test('two peers join a room and exchange a frame', async (t) => {
 
   // The second peer's arrival tells the first.
   const greeted = nextMessage(a)
-  const b = await connect(mf, room.url)
-  assert.equal(await greeted, JSON.stringify({ type: 'peer-joined' }))
+  const b = await connect(mf, room.url, 'handheld')
+  assert.equal(
+    await greeted,
+    JSON.stringify({ type: 'peer-joined', role: 'handheld', peer: 'handheld' })
+  )
 
-  const payload = JSON.stringify({ type: 'signal', payload: { sdp: 'v=0 opaque' } })
+  const payload = JSON.stringify({ type: 'signal', to: 'handheld', payload: { sdp: 'v=0 opaque' } })
   const relayed = nextMessage(b)
   a.send(payload)
-  assert.equal(await relayed, payload)
+  assert.equal(
+    await relayed,
+    JSON.stringify({ type: 'signal', from: 'rig', to: 'handheld', payload: { sdp: 'v=0 opaque' } })
+  )
 
   a.close()
   b.close()
@@ -152,7 +163,7 @@ test('the relay is opaque: a non-JSON frame arrives byte-identical', async (t) =
   const room = await newRoom()
   const a = await connect(mf, room.url)
   const greeted = nextMessage(a)
-  const b = await connect(mf, room.url)
+  const b = await connect(mf, room.url, 'handheld')
   await greeted
 
   const weird = 'not json at all \u0000\u0001 {'
@@ -164,31 +175,60 @@ test('the relay is opaque: a non-JSON frame arrives byte-identical', async (t) =
   b.close()
 })
 
-test('a third peer is turned away', async (t) => {
+test('a desktop joins only after the pair, and a fourth peer is turned away', async (t) => {
   if (!mf) return t.skip('workerd is unavailable in this environment')
 
   const room = await newRoom()
-  const a = await connect(mf, room.url)
-  const b = await connect(mf, room.url)
+  const a = await connect(mf, room.url, 'rig')
 
-  const response = await mf.dispatchFetch(room.url, { headers: { Upgrade: 'websocket' } })
-  assert.equal(response.status, 409)
+  // Before the handheld arrives the pair does not exist, so a desktop is refused.
+  const early = await mf.dispatchFetch(
+    `${room.url}&role=desktop&peer=desktop-early`,
+    { headers: { Upgrade: 'websocket' } }
+  )
+  assert.equal(early.status, 409)
+  assert.match(await early.text(), /rig and handheld are connected/)
+
+  const greeted = nextMessage(a)
+  const b = await connect(mf, room.url, 'handheld')
+  await greeted
+
+  const desktopJoined = nextMessage(a)
+  const desktop = await connect(mf, room.url, 'desktop')
+  assert.equal(
+    await desktopJoined,
+    JSON.stringify({ type: 'peer-joined', role: 'desktop', peer: 'desktop' })
+  )
+
+  // A fourth socket is refused while all three roles are connected.
+  const fourth = await mf.dispatchFetch(
+    `${room.url}&role=desktop&peer=desktop-2`,
+    { headers: { Upgrade: 'websocket' } }
+  )
+  assert.equal(fourth.status, 409)
 
   a.close()
   b.close()
+  desktop.close()
 })
 
 test('a room pairs once: a peer that leaves does not reopen it', async (t) => {
   if (!mf) return t.skip('workerd is unavailable in this environment')
 
   const room = await newRoom()
-  const a = await connect(mf, room.url)
-  const b = await connect(mf, room.url)
+  const a = await connect(mf, room.url, 'rig')
+  const b = await connect(mf, room.url, 'handheld')
   assert.ok(b)
 
   a.close()
-  const response = await mf.dispatchFetch(room.url, { headers: { Upgrade: 'websocket' } })
-  assert.equal(response.status, 409)
+  const newRig = await mf.dispatchFetch(`${room.url}&role=rig&peer=rig-2`, {
+    headers: { Upgrade: 'websocket' }
+  })
+  assert.equal(newRig.status, 409)
+  const newHandheld = await mf.dispatchFetch(`${room.url}&role=handheld&peer=handheld-2`, {
+    headers: { Upgrade: 'websocket' }
+  })
+  assert.equal(newHandheld.status, 409)
 
   b.close()
 })
@@ -240,7 +280,7 @@ test('a frame larger than the cap closes the sender', async (t) => {
 
   const room = await newRoom()
   const a = await connect(mf, room.url)
-  const b = await connect(mf, room.url)
+  const b = await connect(mf, room.url, 'handheld')
   assert.ok(b)
 
   const closed = nextClose(a)
@@ -259,7 +299,7 @@ test('the frame cap counts UTF-8 bytes, not code units, for text frames', async 
 
   const room = await newRoom()
   const a = await connect(mf, room.url)
-  const b = await connect(mf, room.url)
+  const b = await connect(mf, room.url, 'handheld')
   assert.ok(b)
 
   const closed = nextClose(a).then((code) => `closed with ${code}`)
@@ -275,7 +315,7 @@ test('a multibyte text frame within the byte cap is relayed unchanged', async (t
 
   const room = await newRoom()
   const a = await connect(mf, room.url)
-  const b = await connect(mf, room.url)
+  const b = await connect(mf, room.url, 'handheld')
   assert.ok(b)
 
   const frame = 'é'.repeat(20_000)
@@ -292,7 +332,7 @@ test('a message flood closes the sender', async (t) => {
 
   const room = await newRoom()
   const a = await connect(mf, room.url)
-  const b = await connect(mf, room.url)
+  const b = await connect(mf, room.url, 'handheld')
   assert.ok(b)
 
   const closed = nextClose(a)
@@ -311,7 +351,7 @@ test('a flood closes only the sender, not the other peer', async (t) => {
 
   const room = await newRoom()
   const a = await connect(mf, room.url)
-  const b = await connect(mf, room.url)
+  const b = await connect(mf, room.url, 'handheld')
   assert.ok(b)
 
   const closed = nextClose(a)
@@ -389,7 +429,7 @@ test('a disallowed origin is refused, an allowed one is not', async (t) => {
       200
     )
 
-    const allowed = await instance.dispatchFetch(room.url, {
+    const allowed = await instance.dispatchFetch(`${room.url}&role=rig&peer=rig`, {
       headers: { Upgrade: 'websocket', Origin: 'https://ok.example' }
     })
     assert.equal(allowed.status, 101)
@@ -443,4 +483,116 @@ test('a room may mint a few TURN credentials, then the cap refuses', async (t) =
   const capped = await mf.dispatchFetch(`http://localhost/turn?code=${room.code}`)
   assert.equal(capped.status, 429)
   peer.close()
+})
+
+test('three peers join, presence carries roles, and addressed signals reach one peer only', async (t) => {
+  if (!mf) return t.skip('workerd is unavailable in this environment')
+
+  const room = await newRoom()
+  const rig = await connect(mf, room.url, 'rig')
+
+  const rigSeesHandheld = nextMessage(rig)
+  const handheld = await connect(mf, room.url, 'handheld')
+  assert.equal(
+    await rigSeesHandheld,
+    JSON.stringify({ type: 'peer-joined', role: 'handheld', peer: 'handheld' })
+  )
+
+  const rigSeesDesktop = nextMessage(rig)
+  const handheldSeesDesktop = nextMessage(handheld)
+  const desktop = await connect(mf, room.url, 'desktop')
+  assert.equal(
+    await rigSeesDesktop,
+    JSON.stringify({ type: 'peer-joined', role: 'desktop', peer: 'desktop' })
+  )
+  assert.equal(
+    await handheldSeesDesktop,
+    JSON.stringify({ type: 'peer-joined', role: 'desktop', peer: 'desktop' })
+  )
+
+  // A signal addressed to the handheld must not reach the rig.
+  const leaked = new Promise<string | null>((resolve) => {
+    const timer = setTimeout(() => resolve(null), 300)
+    rig.addEventListener(
+      'message',
+      (event) => {
+        clearTimeout(timer)
+        resolve(String(event.data))
+      },
+      { once: true }
+    )
+  })
+  const toHandheld = nextMessage(handheld)
+  desktop.send(
+    JSON.stringify({ type: 'signal', to: 'handheld', payload: { kind: 'offer', sdp: 'v=0' } })
+  )
+  assert.equal(
+    await toHandheld,
+    JSON.stringify({
+      type: 'signal',
+      from: 'desktop',
+      to: 'handheld',
+      payload: { kind: 'offer', sdp: 'v=0' }
+    })
+  )
+  assert.equal(await leaked, null, 'the rig must not see another peer\'s SDP')
+
+  rig.close()
+  handheld.close()
+  desktop.close()
+})
+
+test('a desktop leaving keeps the pair alive, and it may rejoin while the pair is connected', async (t) => {
+  if (!mf) return t.skip('workerd is unavailable in this environment')
+
+  const room = await newRoom()
+  const rig = await connect(mf, room.url, 'rig')
+  const rigSeesHandheld = nextMessage(rig)
+  const handheld = await connect(mf, room.url, 'handheld')
+  await rigSeesHandheld
+  const rigSeesDesktop = nextMessage(rig)
+  const handheldSeesDesktop = nextMessage(handheld)
+  const desktop = await connect(mf, room.url, 'desktop')
+  await rigSeesDesktop
+  await handheldSeesDesktop
+
+  const rigSeesDesktopLeft = nextMessage(rig)
+  const handheldSeesDesktopLeft = nextMessage(handheld)
+  desktop.close()
+  assert.equal(
+    await rigSeesDesktopLeft,
+    JSON.stringify({ type: 'peer-left', role: 'desktop', peer: 'desktop' })
+  )
+  assert.equal(
+    await handheldSeesDesktopLeft,
+    JSON.stringify({ type: 'peer-left', role: 'desktop', peer: 'desktop' })
+  )
+
+  // The rig↔handheld pair still exchanges addressed signals after the desktop left.
+  const relayed = nextMessage(handheld)
+  rig.send(JSON.stringify({ type: 'signal', to: 'handheld', payload: { kind: 'offer', sdp: 'v=0' } }))
+  assert.equal(
+    await relayed,
+    JSON.stringify({
+      type: 'signal',
+      from: 'rig',
+      to: 'handheld',
+      payload: { kind: 'offer', sdp: 'v=0' }
+    })
+  )
+
+  // A new desktop may rejoin while the window is open and the pair is still connected.
+  const rejoined = await connect(mf, room.url, 'desktop', 'desktop-again')
+  assert.ok(rejoined)
+  rejoined.close()
+  rig.close()
+  handheld.close()
+})
+
+test('a room join without a role and peer is refused', async (t) => {
+  if (!mf) return t.skip('workerd is unavailable in this environment')
+
+  const room = await newRoom()
+  const response = await mf.dispatchFetch(room.url, { headers: { Upgrade: 'websocket' } })
+  assert.equal(response.status, 400)
 })

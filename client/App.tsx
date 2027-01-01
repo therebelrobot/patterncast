@@ -1,8 +1,11 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { IngestScreen } from './screens/IngestScreen'
 import { InstallButton } from './components/InstallButton'
 import { CalibrationScreen } from './screens/CalibrationScreen'
 import { CameraScreen } from './screens/CameraScreen'
+import { DesktopScreen } from './screens/DesktopScreen'
+import { forgetOpened } from './screens/IngestScreen'
+import { stop as stopSession } from './session'
 import { SOCIAL_LINKS } from './social'
 import { DEFAULT_UNITS, type UnitSystem } from './units'
 import { parsePairLink } from '../shared/ticket'
@@ -18,11 +21,18 @@ const STEPS: ReadonlyArray<{ id: Step; label: string }> = [
   { id: 'cast', label: 'Cast' }
 ]
 
+function isDesktopRoute(): boolean {
+  return /^#\/desktop(?:\/|\?|$)/.test(window.location.hash)
+}
+
 export function App() {
   // A pairing link arrives as `#/pair?code=…&fp=…`; it joins straight away inside Cast.
   const [pending, setPending] = useState<PairingTicket | null>(() =>
     parsePairLink(window.location.href)
   )
+  // `#/desktop` is a separate entry for the third shared desktop, not a fourth phone step.
+  const [desktopRoute, setDesktopRoute] = useState(() => isDesktopRoute())
+  const wasDesktop = useRef(isDesktopRoute())
   const [step, setStep] = useState<Step>(pending ? 'cast' : 'pattern')
   // Held here so the pattern survives a trip through the calibration and cast steps.
   const [pattern, setPattern] = useState<Pattern | null>(null)
@@ -50,6 +60,16 @@ export function App() {
   // again on a hash change, which is also what the back button produces.
   useEffect(() => {
     const onHashChange = (): void => {
+      const nextDesktop = isDesktopRoute()
+      if (wasDesktop.current && !nextDesktop) {
+        // Leaving the desktop entry drops its room and prepared pattern.
+        stopSession()
+        forgetOpened()
+        setPattern(null)
+      }
+      wasDesktop.current = nextDesktop
+      setDesktopRoute(nextDesktop)
+      if (nextDesktop) return
       const next = parsePairLink(window.location.href)
       if (!next) return
       setPending(next)
@@ -66,6 +86,18 @@ export function App() {
     pattern: patternReady,
     calibrate: calibrateReady,
     cast: false
+  }
+
+  if (desktopRoute) {
+    return (
+      <main className="shell">
+        <header className="no-print">
+          <h1>patterncast</h1>
+          <p>Prepare a pattern on this desktop and send it to the handheld at the cloth.</p>
+        </header>
+        <DesktopScreen />
+      </main>
+    )
   }
 
   return (
@@ -120,6 +152,7 @@ export function App() {
           calibration={calibration}
           ticket={pending}
           onTicketUsed={consumeTicket}
+          onPattern={setPattern}
           onOpenPattern={() => setStep('pattern')}
           immersive={immersive}
           onImmersive={setImmersive}

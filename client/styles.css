@@ -1589,7 +1589,9 @@ header p {
 }
 
 .pair .primary,
-.pair .secondary {
+.pair .secondary,
+.cast .pair-confirm .primary,
+.cast .pair-confirm .secondary {
   font: inherit;
   /* A phone at the cloth: nothing smaller than a thumb. */
   min-height: 2.75rem;
@@ -1598,13 +1600,15 @@ header p {
   cursor: pointer;
 }
 
-.pair .primary {
+.pair .primary,
+.cast .pair-confirm .primary {
   border: 1px solid var(--ink);
   background: var(--ink);
   color: var(--paper);
 }
 
-.pair .secondary {
+.pair .secondary,
+.cast .pair-confirm .secondary {
   border: 1px solid var(--line);
   background: transparent;
   color: inherit;
