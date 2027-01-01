@@ -25,6 +25,8 @@ export function SourceSheet({
   readonly onHandheld: () => void
 }) {
   const dialogRef = useRef<HTMLDivElement>(null)
+  const onCloseRef = useRef(onClose)
+  onCloseRef.current = onClose
 
   useEffect(() => {
     const previous = document.activeElement as HTMLElement | null
@@ -42,7 +44,7 @@ export function SourceSheet({
     const onKeyDown = (event: KeyboardEvent): void => {
       if (event.key === 'Escape') {
         event.preventDefault()
-        onClose()
+        onCloseRef.current()
         return
       }
       if (event.key !== 'Tab') return
@@ -64,7 +66,7 @@ export function SourceSheet({
       document.removeEventListener('keydown', onKeyDown)
       if (previous && previous.isConnected) previous.focus()
     }
-  }, [onClose])
+  }, [])
 
   const pairedRole = session.role
 

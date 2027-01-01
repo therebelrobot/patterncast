@@ -8,6 +8,19 @@ import { test, expect, type Page } from '@playwright/test'
  * while the camera is still opening must release the late stream and never open the room.
  */
 
+const SHAPE_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="100mm" height="100mm" viewBox="0 0 100 100">
+  <path d="M0 0 H100 V100 H0 Z" />
+</svg>`
+
+async function loadPattern(page: Page): Promise<void> {
+  await page.locator('input[type="file"]').setInputFiles({
+    name: 'square.svg',
+    mimeType: 'image/svg+xml',
+    buffer: Buffer.from(SHAPE_SVG)
+  })
+  await expect(page.getByText('Pattern ready · true size known')).toBeVisible()
+}
+
 const steps = (page: Page) => page.getByRole('navigation', { name: 'Steps' })
 
 test('Stop while the camera is opening cancels it and never opens the room', async ({ page }) => {
@@ -18,6 +31,7 @@ test('Stop while the camera is opening cancels it and never opens the room', asy
   })
 
   await page.goto('/app/')
+  await loadPattern(page)
   await steps(page).getByRole('button', { name: 'Cast', exact: true }).click()
   // Let Cast's own camera open before making the next call (the rig) wait.
   await page.waitForFunction(() => {

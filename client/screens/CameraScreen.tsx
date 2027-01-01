@@ -4,7 +4,13 @@ import { CastStage } from '../components/CastStage'
 import { SourceSheet } from '../components/SourceSheet'
 import { listCameras, openCamera, type CameraDevice, type CameraHandle } from '../camera'
 import { useImmersive } from '../immersive'
-import { startRig, stop as stopSession, useSession, type SessionState } from '../session'
+import {
+  pairingRetryable,
+  startRig,
+  stop as stopSession,
+  useSession,
+  type SessionState
+} from '../session'
 import { transportLabel } from '../rtc'
 import type { Pattern } from '../pattern'
 import type { UnitSystem } from '../units'
@@ -67,7 +73,14 @@ export function CameraScreen({
     session.role === 'rig' && (session.status === 'ended' || session.status === 'failed')
   const rigLive = session.role === 'rig' && session.status === 'live' && session.local !== null
   const handheldLive = session.role === 'handheld' && session.status === 'live'
-  const handheldPending = session.role === 'handheld' && session.status !== 'live'
+  // A remote cast that was live and then dropped gets its own recovery card over Cast, rather
+  // than falling back to the pairing form and making the person re-enter a code they had.
+  const handheldLost =
+    session.role === 'handheld' &&
+    session.connectionLost &&
+    (session.status === 'ended' || session.status === 'failed')
+  const handheldPending =
+    session.role === 'handheld' && session.status !== 'live' && !handheldLost
   const joiningTicket = ticket !== null && session.role === null
   const failedWithoutRole =
     session.role === null && session.status !== 'idle' && session.status !== 'live'
@@ -108,11 +121,18 @@ export function CameraScreen({
     setHandheldEntry(true)
   }
 
+  // Pair again returns the handheld to its pairing entry, with the failed try cleared.
+  const pairAgain = (): void => {
+    stopSession()
+    setHandheldEntry(true)
+    setSheetOpen(false)
+  }
+
   const label = rigLive || rigPending
     ? 'Rig camera'
     : handheldLive
       ? 'Viewing the rig’s camera'
-      : showPair
+      : handheldLost || showPair
         ? 'Pairing'
         : 'This device’s camera'
 
@@ -126,7 +146,7 @@ export function CameraScreen({
         onSource={() => setSheetOpen(true)}
         sheetOpen={sheetOpen}
         extra={
-          handheldLive ? (
+          handheldLive || rigLive ? (
             <button type="button" className="link" onClick={useLocal}>
               Use this device alone
             </button>
@@ -134,7 +154,9 @@ export function CameraScreen({
         }
       />
 
-      {handheldLive ? (
+      {handheldLost ? (
+        <ConnectionLost session={session} onPairAgain={pairAgain} onUseAlone={useLocal} />
+      ) : handheldLive ? (
         <RemoteStage
           session={session}
           pattern={pattern}
@@ -178,7 +200,7 @@ export function CameraScreen({
           {rigEnded && (
             <PairEndedNotice
               session={session}
-              onNewCode={() => void startRig()}
+              onPairAgain={() => void startRig()}
               onUseAlone={useLocal}
             />
           )}
@@ -208,6 +230,41 @@ export function CameraScreen({
   )
 }
 
+type CameraErrorKind = 'insecure' | 'permission' | 'not-found' | 'busy' | 'failed'
+
+const CAMERA_ERROR_COPY: Record<CameraErrorKind, { title: string; body: string }> = {
+  insecure: {
+    title: 'Camera access needs HTTPS.',
+    body: 'Open this page over a secure connection to use the camera.'
+  },
+  permission: {
+    title: 'Camera permission is blocked.',
+    body: 'Allow camera access for this page in your browser settings, then try again.'
+  },
+  'not-found': {
+    title: 'No camera found.',
+    body: 'Connect a camera to this device, then try again.'
+  },
+  busy: {
+    title: 'The camera is busy.',
+    body: 'Close any other app using the camera, then try again.'
+  },
+  failed: {
+    title: 'The camera could not start.',
+    body: 'Try again, or choose another camera if one is listed.'
+  }
+}
+
+function cameraErrorKind(error: unknown): CameraErrorKind {
+  if (error instanceof DOMException) {
+    if (error.name === 'NotAllowedError' || error.name === 'PermissionDeniedError') return 'permission'
+    if (error.name === 'NotFoundError' || error.name === 'DevicesNotFoundError') return 'not-found'
+    if (error.name === 'NotReadableError' || error.name === 'TrackStartError' || error.name === 'AbortError') return 'busy'
+    if (error.name === 'SecurityError') return 'insecure'
+  }
+  return 'failed'
+}
+
 function LocalCamera({
   pattern,
   unit,
@@ -226,9 +283,11 @@ function LocalCamera({
   readonly onToggleImmersive: () => void
 }) {
   const [stream, setStream] = useState<MediaStream | null>(null)
-  const [error, setError] = useState(false)
+  const [error, setError] = useState<CameraErrorKind | null>(null)
+  const [attempt, setAttempt] = useState(0)
   const [devices, setDevices] = useState<readonly CameraDevice[]>([])
   const [deviceId, setDeviceId] = useState<string | undefined>(undefined)
+  const hasPattern = pattern !== null
 
   useEffect(() => {
     onStreamChange(stream !== null)
@@ -237,12 +296,24 @@ function LocalCamera({
   useEffect(() => () => onStreamChange(false), [onStreamChange])
 
   // Start the chosen camera and stop it on the way out. Stopping only ends the tracks; the stage
-  // owns the element, so a superseded start cannot blank a newer stream.
+  // owns the element, so a superseded start cannot blank a newer stream. Without a pattern there
+  // is nothing to cast, so the camera is not asked for permission at all.
   useEffect(() => {
+    if (!hasPattern) {
+      setStream(null)
+      setError(null)
+      return
+    }
+    if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
+      setStream(null)
+      setError('insecure')
+      return
+    }
+
     let cancelled = false
     let handle: CameraHandle | null = null
     setStream(null)
-    setError(false)
+    setError(null)
 
     openCamera({ deviceId })
       .then((opened) => {
@@ -257,88 +328,164 @@ function LocalCamera({
       .then((cameras) => {
         if (cameras && !cancelled) setDevices(cameras)
       })
-      .catch(() => {
-        if (!cancelled) setError(true)
+      .catch((reason: unknown) => {
+        if (!cancelled) setError(cameraErrorKind(reason))
       })
 
     return () => {
       cancelled = true
       handle?.stop()
     }
-  }, [deviceId])
+  }, [deviceId, hasPattern, attempt])
+
+  const retry = (): void => {
+    setError(null)
+    setAttempt((current) => current + 1)
+  }
+
+  const picker = devices.length > 0 && (
+    <label className="camera-picker no-print">
+      <span>Camera</span>
+      <select
+        value={deviceId ?? ''}
+        onChange={(event) => setDeviceId(event.target.value === '' ? undefined : event.target.value)}
+      >
+        <option value="">Preferred (rear)</option>
+        {devices.map((device) => (
+          <option key={device.deviceId} value={device.deviceId}>
+            {device.label}
+          </option>
+        ))}
+      </select>
+    </label>
+  )
+
+  if (!pattern) {
+    return (
+      <div className="cast-blocked no-print" role="status">
+        <h2>No pattern yet</h2>
+        <p>Open a pattern on the Pattern step, then come back to cast it at 1:1.</p>
+        <button type="button" className="primary" onClick={onOpenPattern}>
+          Open a pattern
+        </button>
+      </div>
+    )
+  }
+
+  if (error) {
+    const copy = CAMERA_ERROR_COPY[error]
+    return (
+      <>
+        <div className="cast-blocked no-print" role="alert">
+          <h2>{copy.title}</h2>
+          <p>{copy.body}</p>
+          {error !== 'insecure' && (
+            <button type="button" className="primary" onClick={retry}>
+              Try again
+            </button>
+          )}
+        </div>
+        {picker}
+      </>
+    )
+  }
 
   return (
     <>
-      {error ? (
-        <p className="note error">No camera. This needs a secure (https) context.</p>
-      ) : (
-        <CastStage
-          stream={stream}
-          pattern={pattern}
-          unit={unit}
-          calibration={calibration}
-          immersive={immersive}
-          onToggleImmersive={onToggleImmersive}
-        />
-      )}
-
-      {devices.length > 0 && (
-        <label className="camera-picker no-print">
-          <span>Camera</span>
-          <select
-            value={deviceId ?? ''}
-            onChange={(event) => setDeviceId(event.target.value === '' ? undefined : event.target.value)}
-          >
-            <option value="">Preferred (rear)</option>
-            {devices.map((device) => (
-              <option key={device.deviceId} value={device.deviceId}>
-                {device.label}
-              </option>
-            ))}
-          </select>
-        </label>
-      )}
-
-      {!pattern && (
-        <div className="cast-blocked no-print">
-          <p>No pattern yet. Open one on the Pattern step, then come back to cast it.</p>
-          <button type="button" className="primary" onClick={onOpenPattern}>
-            Open a pattern
-          </button>
-        </div>
-      )}
+      <CastStage
+        stream={stream}
+        pattern={pattern}
+        unit={unit}
+        calibration={calibration}
+        immersive={immersive}
+        onToggleImmersive={onToggleImmersive}
+      />
+      {picker}
     </>
   )
 }
 
 function PairEndedNotice({
   session,
-  onNewCode,
+  onPairAgain,
   onUseAlone
 }: {
   readonly session: SessionState
-  readonly onNewCode: () => void
+  readonly onPairAgain: () => void
   readonly onUseAlone: () => void
 }) {
-  const unavailable = session.signalling === 'unavailable'
+  const retryable = pairingRetryable(session)
   return (
     <div className="pair-notice no-print">
       <p className={`pair-state ${statusClass(session)}`} role="status">
         {session.error ?? 'The pairing ended.'}
       </p>
       <div className="pair-actions">
-        {unavailable ? (
+        {retryable ? (
+          <>
+            <button type="button" className="primary" onClick={onPairAgain}>
+              Pair again
+            </button>
+            <button type="button" className="secondary" onClick={onUseAlone}>
+              Use this device alone
+            </button>
+          </>
+        ) : (
           <button type="button" className="primary" onClick={onUseAlone}>
             Use this device alone
-          </button>
-        ) : (
-          <button type="button" className="primary" onClick={onNewCode}>
-            New code
           </button>
         )}
         <button type="button" className="link" onClick={onUseAlone}>
           Stop
         </button>
+      </div>
+    </div>
+  )
+}
+
+/**
+ * The recovery card after a live remote cast drops, over the dark cast stage. It says what
+ * survived and keeps both ways forward — pair again or use this device's camera — one tap away.
+ */
+function ConnectionLost({
+  session,
+  onPairAgain,
+  onUseAlone
+}: {
+  readonly session: SessionState
+  readonly onPairAgain: () => void
+  readonly onUseAlone: () => void
+}) {
+  const retryable = pairingRetryable(session)
+  return (
+    <div className="cast-lost no-print" role="group" aria-labelledby="cast-lost-title">
+      <div className="cast-lost-card">
+        <p className="cast-lost-eyebrow">Connection ended</p>
+        <h2 id="cast-lost-title">The rig’s camera dropped.</h2>
+        <p className={`pair-state ${statusClass(session)} cast-lost-reason`} role="status">
+          {session.error ?? 'The connection to the rig ended.'}
+        </p>
+        <p className="cast-lost-copy">
+          Your pattern and calibration are still here. Re-pair to pick the rig back up, or use this
+          device’s camera.
+        </p>
+        <div className="pair-actions cast-lost-actions">
+          {retryable ? (
+            <>
+              <button type="button" className="primary" onClick={onPairAgain}>
+                Pair again
+              </button>
+              <button type="button" className="secondary" onClick={onUseAlone}>
+                Use this device alone
+              </button>
+            </>
+          ) : (
+            <button type="button" className="primary" onClick={onUseAlone}>
+              Use this device alone
+            </button>
+          )}
+        </div>
+        <p className="cast-lost-note">Nothing is lost. Pairing is the only thing that ended.</p>
       </div>
     </div>
   )

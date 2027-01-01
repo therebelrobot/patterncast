@@ -103,6 +103,39 @@ test('a ruler check distinguishes true size, off-scale and compensated sheets', 
   await expect(ready).toContainText('Not yet checked with a ruler')
 })
 
+test('a compensated sheet becomes verified when it is re-measured at true size', async ({ page }) => {
+  await openCalibrate(page)
+  const ready = page.locator('.calibration-ready')
+  const measured = page.locator('#measured-ruler')
+
+  await measured.fill('5 5/8')
+  await page.getByRole('button', { name: 'Compensate' }).click()
+  await expect(page.getByText('Compensating ×1.067')).toBeVisible()
+  await expect(ready).toContainText('Compensated ×1.067')
+
+  // Print the corrected sheet and measure its ruler: 6 in means it is now true size.
+  await measured.fill('6')
+  await expect(page.locator('.verify .scale-result').first()).toContainText('reads true size at ×1.067')
+  await expect(page.locator('.calibration-true')).toHaveText('✓ True size')
+  await expect(ready).toContainText('Verified at true size')
+  await expect(ready).toContainText('compensated ×1.067')
+  await expect(page.getByText('Compensating ×1.067')).toHaveCount(0)
+  await expect(page.getByText('The next sheet is drawn')).toHaveCount(0)
+  await shoot(page, '154-calibrate-compensated-verified-390x844')
+
+  // A corrected sheet that still measures short stays off-scale and offers the residual factor.
+  await measured.fill('5 5/8')
+  await expect(page.locator('.verify .scale-result').first()).toContainText('87.9%')
+  await expect(ready).toContainText('Printer not at true size')
+  await expect(ready).not.toContainText('Verified at true size')
+
+  // Resetting the correction also drops the measurement from the compensated sheet.
+  await page.getByRole('button', { name: 'Reset' }).click()
+  await expect(measured).toHaveValue('')
+  await expect(ready).toContainText('Printed sheet ready')
+  await expect(ready).toContainText('Not yet checked with a ruler')
+})
+
 test('no printer shows measure and place-corners steps with a path to Cast', async ({ page }) => {
   await openManual(page)
   await expect(page.getByRole('heading', { name: 'No printer? Use what’s on the table.' })).toBeVisible()

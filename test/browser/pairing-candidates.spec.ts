@@ -91,10 +91,10 @@ test('candidates from the rig survive the fingerprint confirmation wait', async 
   await page.getByRole('button', { name: 'Connect', exact: true }).click()
 
   // The offer and both candidates arrive before the person confirms.
-  await expect(page.getByRole('button', { name: 'It matches' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'They match — connect' })).toBeVisible()
   expect(await page.evaluate(() => (window as unknown as { __candidates: unknown[] }).__candidates.length)).toBe(0)
 
-  await page.getByRole('button', { name: 'It matches' }).click()
+  await page.getByRole('button', { name: 'They match — connect' }).click()
 
   await expect.poll(() =>
     page.evaluate(() => (window as unknown as { __candidates: unknown[] }).__candidates.length)
