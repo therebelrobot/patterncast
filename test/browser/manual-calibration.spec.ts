@@ -87,7 +87,7 @@ test('a measured rectangle can be placed, nudged and accepted', async ({ page })
 })
 
 test('the cast tracks its own corners with no marker in frame', async ({ page }) => {
-  await page.goto('/app/')
+  await openPattern(page)
   await openManual(page)
   await page.getByLabel('Rectangle width').fill('18')
   await page.getByLabel('Rectangle height').fill('24')

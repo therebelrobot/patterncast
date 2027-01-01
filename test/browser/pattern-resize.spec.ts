@@ -18,10 +18,24 @@ async function shoot(page: Page, name: string): Promise<void> {
   await page.screenshot({ path: join(SHOTS_DIR, `${name}.png`) })
 }
 
+const SHAPE_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="100mm" height="100mm" viewBox="0 0 100 100">
+  <path d="M0 0 H100 V100 H0 Z" />
+</svg>`
+
+async function loadPattern(page: Page): Promise<void> {
+  await page.locator('input[type="file"]').setInputFiles({
+    name: 'square.svg',
+    mimeType: 'image/svg+xml',
+    buffer: Buffer.from(SHAPE_SVG)
+  })
+  await expect(page.getByText('Pattern ready · true size known')).toBeVisible()
+}
+
 const size = (page: Page) => page.getByRole('group', { name: 'Pattern size' })
 
 async function openCast(page: Page): Promise<void> {
   await page.goto('/app/')
+  await loadPattern(page)
   await page
     .getByRole('navigation', { name: 'Steps' })
     .getByRole('button', { name: 'Cast', exact: true })
