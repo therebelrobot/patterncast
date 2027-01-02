@@ -47,12 +47,16 @@ const clamp = (value: number): number => Math.min(1, Math.max(0, value))
 export function ManualCalibration({
   unit,
   value,
-  onUse
+  onUse,
+  onUsableChange,
+  onRegisterAccept
 }: {
   readonly unit: UnitSystem
   /** An accepted calibration to edit, or null for a fresh one. */
   readonly value: ManualCalibration | null
   readonly onUse: (calibration: ManualCalibration) => void
+  readonly onUsableChange?: (usable: boolean) => void
+  readonly onRegisterAccept?: (accept: () => void) => void
 }) {
   const [width, setWidth] = useState(() => (value ? formatQuantity(value.widthMm, unit) : ''))
   const [height, setHeight] = useState(() => (value ? formatQuantity(value.heightMm, unit) : ''))
@@ -228,6 +232,15 @@ export function ManualCalibration({
     })
   }
 
+  const acceptRef = useRef(accept)
+  acceptRef.current = accept
+  useEffect(() => {
+    onUsableChange?.(usable)
+  }, [usable, onUsableChange])
+  useEffect(() => {
+    onRegisterAccept?.(() => acceptRef.current())
+  }, [onRegisterAccept])
+
   return (
     <div className="manual-calibration no-print">
       {cameraChanged && (
@@ -369,9 +382,11 @@ export function ManualCalibration({
         </section>
       )}
 
-      <button type="button" className="primary manual-use" disabled={!usable} onClick={accept}>
-        Use this calibration
-      </button>
+      {value !== null && (
+        <button type="button" className="primary manual-use" disabled={!usable} onClick={accept}>
+          Use this calibration
+        </button>
+      )}
     </div>
   )
 }

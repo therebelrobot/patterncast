@@ -3342,6 +3342,44 @@ header p {
   font-size: 1rem;
 }
 
+/* The primary action and readiness stay on screen at the phone's 390 x 844 (#175). */
+.shell:has(.calibration) {
+  padding-bottom: 0;
+}
+
+.calibration-bottom {
+  position: sticky;
+  bottom: 0;
+  z-index: 20;
+  margin: 1rem calc(-1 * max(1.25rem, env(safe-area-inset-right))) 0
+    calc(-1 * max(1.25rem, env(safe-area-inset-left)));
+  padding: 0.75rem max(1.25rem, env(safe-area-inset-right))
+    calc(0.75rem + env(safe-area-inset-bottom)) max(1.25rem, env(safe-area-inset-left));
+  background: var(--paper);
+  border-top: 1px solid var(--line);
+}
+
+.calibration-bottom-inner {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 37.5rem;
+  margin: 0 auto;
+}
+
+.calibration-bottom .calibration-ready {
+  margin-top: 0;
+}
+
+.calibration-bottom .calibration-continue {
+  margin-top: 0.65rem;
+}
+
+.calibration-bottom .manual-use {
+  align-self: stretch;
+  margin-top: 0;
+}
+
 .calibration .sheet-scroll {
   display: none;
   margin-top: 1rem;
