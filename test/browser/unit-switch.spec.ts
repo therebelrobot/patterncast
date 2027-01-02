@@ -38,12 +38,12 @@ test('switching units converts an accepted manual rectangle without losing it', 
   await page.getByLabel('Rectangle width').fill('18')
   await page.getByLabel('Rectangle height').fill('24')
   await page.getByRole('button', { name: 'Use this calibration' }).click()
-  await expect(page.locator('section.calibration .scale-result').first()).toContainText('18 in × 24 in')
+  await expect(page.locator('.calibration-bottom .calibration-ready')).toContainText('18 in × 24 in')
 
   await page.getByRole('button', { name: 'Metric', exact: true }).click()
   await expect(page.getByLabel('Rectangle width')).toHaveValue('457.2')
   await expect(page.getByLabel('Rectangle height')).toHaveValue('609.6')
-  await expect(page.locator('section.calibration .scale-result').first()).toContainText(
+  await expect(page.locator('.calibration-bottom .calibration-ready')).toContainText(
     '457.2 mm × 609.6 mm'
   )
 })

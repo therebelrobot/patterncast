@@ -55,6 +55,22 @@ test('printed sheet leads with numbered steps and an unverified readiness state'
   await expect(ready).toContainText('Printed sheet ready')
   await expect(ready).toContainText('Not yet checked with a ruler')
   await expect(ready).not.toContainText('Verified')
+  const continueButton = page.getByRole('button', { name: 'Continue to cast →' })
+  await expect(ready).toBeInViewport({ ratio: 1 })
+  await expect(continueButton).toBeInViewport({ ratio: 1 })
+
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight))
+  const verifyCard = page.locator('.calibration-card.verify')
+  const bottomBar = page.locator('.calibration-bottom')
+  const verifyBox = await verifyCard.boundingBox()
+  const barBox = await bottomBar.boundingBox()
+  expect(verifyBox?.y).toBeDefined()
+  expect(barBox?.y).toBeDefined()
+  if (verifyBox && barBox) {
+    expect(verifyBox.y + verifyBox.height).toBeLessThanOrEqual(barBox.y + 1)
+  }
+  await expect(continueButton).toBeInViewport({ ratio: 1 })
+  await page.evaluate(() => window.scrollTo(0, 0))
 
   const targets = page.locator('.calibration-method button, .calibration-params button')
   for (const button of await targets.all()) {
@@ -146,7 +162,9 @@ test('no printer shows measure and place-corners steps with a path to Cast', asy
     'aria-pressed',
     'true'
   )
-  await expect(page.getByRole('button', { name: 'Use this calibration' })).toBeDisabled()
+  const useButton = page.getByRole('button', { name: 'Use this calibration' })
+  await expect(useButton).toBeDisabled()
+  await expect(useButton).toBeInViewport({ ratio: 1 })
 
   await page.getByLabel('Rectangle width').fill('18')
   await page.getByLabel('Rectangle height').fill('24')
@@ -158,11 +176,14 @@ test('no printer shows measure and place-corners steps with a path to Cast', asy
     'true'
   )
 
-  await page.getByRole('button', { name: 'Use this calibration' }).click()
+  await useButton.click()
   const ready = page.locator('.calibration-ready').first()
   await expect(ready).toContainText('Manual calibration is active')
   await expect(ready).toContainText('18 in × 24 in')
-  await expect(page.getByRole('button', { name: 'Continue to cast →' })).toBeVisible()
+  const continueButton = page.getByRole('button', { name: 'Continue to cast →' })
+  await expect(continueButton).toBeVisible()
+  await expect(continueButton).toBeInViewport({ ratio: 1 })
+  await expect(ready).toBeInViewport({ ratio: 1 })
 
   await page.getByRole('button', { name: 'Printed sheet', exact: true }).click()
   await expect(page.getByText('Manual calibration is active')).toHaveCount(0)

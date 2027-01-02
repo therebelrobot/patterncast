@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { CalibrationSheet } from '../components/CalibrationSheet'
 import {
   DEFAULT_PAPER,
@@ -82,6 +82,11 @@ export function CalibrationScreen({
   const [measured, setMeasured] = useState('')
   const [correction, setCorrection] = useState(1)
   const [mode, setMode] = useState<'printed' | 'manual'>(calibration.method)
+  const [manualUsable, setManualUsable] = useState(false)
+  const manualAccept = useRef<() => void>(() => undefined)
+  const registerManualAccept = useCallback((accept: () => void) => {
+    manualAccept.current = accept
+  }, [])
 
   useEffect(() => {
     const id = 'patterncast-page-size'
@@ -208,18 +213,6 @@ export function CalibrationScreen({
         </div>
       </div>
 
-      {manualActive && (
-        <ReadyCard
-          tone="ready"
-          className="scale-result"
-          title="Manual calibration is active"
-          detail={`${formatLength(calibration.widthMm, unit)} × ${formatLength(
-            calibration.heightMm,
-            unit
-          )} from four placed corners. It lasts for this session only. Choose Printed sheet to clear it.`}
-        />
-      )}
-
       {mode === 'manual' && (
         <>
           <div className="calibration-params calibration-params-single no-print">{unitToggle}</div>
@@ -229,6 +222,8 @@ export function CalibrationScreen({
             onUse={(next) => {
               onCalibration(next)
             }}
+            onUsableChange={setManualUsable}
+            onRegisterAccept={registerManualAccept}
           />
         </>
       )}
@@ -353,17 +348,43 @@ export function CalibrationScreen({
         </>
       )}
 
-      <div className="no-print">
-        {manualActive ? null : mode === 'manual' ? (
-          <ReadyCard
-            tone="neutral"
-            title="No manual calibration yet"
-            detail="The printed sheet remains the default — place the corners and choose Use this calibration."
-          />
-        ) : printedReadiness}
-        <button type="button" className="primary calibration-continue" onClick={onContinue}>
-          Continue to cast →
-        </button>
+      <div className="calibration-bottom no-print">
+        <div className="calibration-bottom-inner">
+          {mode === 'manual' ? (
+            manualActive ? (
+              <>
+                <ReadyCard
+                  tone="ready"
+                  className="scale-result"
+                  title="Manual calibration is active"
+                  detail={`${formatLength(calibration.widthMm, unit)} × ${formatLength(
+                    calibration.heightMm,
+                    unit
+                  )} from four placed corners. It lasts for this session only. Choose Printed sheet to clear it.`}
+                />
+                <button type="button" className="primary calibration-continue" onClick={onContinue}>
+                  Continue to cast →
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                className="primary manual-use"
+                disabled={!manualUsable}
+                onClick={() => manualAccept.current()}
+              >
+                Use this calibration
+              </button>
+            )
+          ) : (
+            <>
+              {printedReadiness}
+              <button type="button" className="primary calibration-continue" onClick={onContinue}>
+                Continue to cast →
+              </button>
+            </>
+          )}
+        </div>
       </div>
 
       {mode === 'printed' && (
