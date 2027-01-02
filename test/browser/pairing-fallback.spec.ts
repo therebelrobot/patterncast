@@ -256,17 +256,26 @@ test('a dropped live cast shows the recovery card and Pair again returns to pair
 
   await sockets[0]?.send(JSON.stringify({ type: 'peer-left' }))
   await expect(page.locator('.cast-lost')).toBeVisible()
+  await expect(page.locator('.shell > header')).toBeHidden()
+  await expect(page.getByRole('navigation', { name: 'Steps' })).toBeHidden()
+  await expect(page.locator('.shell > .footer')).toBeHidden()
+  await expect(page.locator('.cast-source')).toHaveCount(0)
+  await expect(page.locator('.pair-topbar')).toContainText('Cast · Two devices')
+  await expect(page.locator('.pair-chip')).toHaveText('HANDHELD')
   await expect(page.getByRole('heading', { name: 'The rig’s camera dropped.' })).toBeVisible()
   await expect(page.locator('.cast-lost')).toContainText(
     'Your pattern and calibration are still here.'
   )
   await expect(page.getByRole('button', { name: 'Pair again' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Use this device alone' })).toBeVisible()
+  const viewport = await page.locator('.cast').boundingBox()
+  expect(viewport).toEqual({ x: 0, y: 0, width: 390, height: 844 })
   await shoot(page, '144-cast-lost-390x844')
 
   await page.getByRole('button', { name: 'Pair again' }).click()
   await expect(page.getByLabel('Pairing code from the rig')).toBeVisible()
   await expect(page.locator('.cast-lost')).toHaveCount(0)
+  await expect(page.locator('.cast-source')).toHaveCount(0)
 })
 
 test('Use this device alone from the lost card switches to the local camera', async ({ page }) => {

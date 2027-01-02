@@ -155,7 +155,7 @@ export function PairScreen({
   )
 }
 
-function PairTopBar({
+export function PairTopBar({
   title,
   chip,
   onBack
@@ -314,10 +314,10 @@ function RigPanel({
             Use this device alone
           </button>
         )}
-        <button type="button" className="link pair-stop" onClick={onUseAlone}>
-          Stop
-        </button>
       </div>
+      <button type="button" className="link pair-stop" onClick={onUseAlone}>
+        Stop
+      </button>
 
       {showTicket && (
         <p className="pair-note">
@@ -395,6 +395,9 @@ function HandheldPanel({
             </svg>
             After this, video is encrypted between the two devices.
           </p>
+          <p className={`pair-state ${statusClass(session)}`} role="status">
+            {handheldMessage(session)}
+          </p>
           <div className="pair-confirm-actions">
             <button type="button" className="primary" onClick={confirmPeer}>
               They match — connect
@@ -406,65 +409,74 @@ function HandheldPanel({
           <p className="pair-reject-note">
             Rejecting closes the connection and returns to the code screen.
           </p>
-        </>
-      )}
-
-      {session.status === 'idle' && <HandheldHeading />}
-
-      {(session.status === 'idle' || retry) && (
-        <HandheldForm code={code} onChange={onChange} onSubmit={() => void joinWithCode(code)} />
-      )}
-
-      {session.status === 'live' && (
-        <p className="pair-fingerprint">
-          Rig fingerprint{' '}
-          <strong>
-            {session.peerFingerprint ? shortFingerprint(session.peerFingerprint) ?? 'unknown' : '—'}
-          </strong>
-        </p>
-      )}
-
-      <p className={`pair-state ${statusClass(session)}`} role="status">
-        {busy && <span className="pair-spinner" aria-hidden="true" />}
-        {handheldMessage(session)}
-      </p>
-
-      {session.status === 'live' && (
-        <div className="pair-actions">
-          <button type="button" className="secondary" onClick={onUseAlone}>
-            Use this device alone
-          </button>
-          <button type="button" className="link" onClick={onUseAlone}>
-            Unpair
-          </button>
-        </div>
-      )}
-
-      {failedOrEnded ? (
-        <div className="pair-actions">
-          {canPairAgain ? (
-            <>
-              <button type="button" className="primary" onClick={onBack}>
-                Pair again
-              </button>
-              <button type="button" className="secondary" onClick={onUseAlone}>
-                Use this device alone
-              </button>
-            </>
-          ) : (
-            <button type="button" className="primary" onClick={onUseAlone}>
-              Use this device alone
-            </button>
-          )}
-        </div>
-      ) : (
-        session.status !== 'live' && (
-          <div className="pair-actions">
+          <div className="pair-actions pair-confirm-fallback">
             <button type="button" className="secondary" onClick={onUseAlone}>
               Use this device alone
             </button>
           </div>
-        )
+        </>
+      )}
+
+      {!comparing && (
+        <>
+          {session.status === 'idle' && <HandheldHeading />}
+
+          {(session.status === 'idle' || retry) && (
+            <HandheldForm code={code} onChange={onChange} onSubmit={() => void joinWithCode(code)} />
+          )}
+
+          {session.status === 'live' && (
+            <p className="pair-fingerprint">
+              Rig fingerprint{' '}
+              <strong>
+                {session.peerFingerprint ? shortFingerprint(session.peerFingerprint) ?? 'unknown' : '—'}
+              </strong>
+            </p>
+          )}
+
+          <p className={`pair-state ${statusClass(session)}`} role="status">
+            {busy && <span className="pair-spinner" aria-hidden="true" />}
+            {handheldMessage(session)}
+          </p>
+
+          {session.status === 'live' && (
+            <div className="pair-actions">
+              <button type="button" className="secondary" onClick={onUseAlone}>
+                Use this device alone
+              </button>
+              <button type="button" className="link" onClick={onUseAlone}>
+                Unpair
+              </button>
+            </div>
+          )}
+
+          {failedOrEnded ? (
+            <div className="pair-actions">
+              {canPairAgain ? (
+                <>
+                  <button type="button" className="primary" onClick={onBack}>
+                    Pair again
+                  </button>
+                  <button type="button" className="secondary" onClick={onUseAlone}>
+                    Use this device alone
+                  </button>
+                </>
+              ) : (
+                <button type="button" className="primary" onClick={onUseAlone}>
+                  Use this device alone
+                </button>
+              )}
+            </div>
+          ) : (
+            session.status !== 'live' && (
+              <div className="pair-actions">
+                <button type="button" className="secondary" onClick={onUseAlone}>
+                  Use this device alone
+                </button>
+              </div>
+            )
+          )}
+        </>
       )}
     </>
   )
