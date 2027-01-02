@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test'
+import { test, expect, type Locator, type Page } from '@playwright/test'
 import { mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { generateCode, shortFingerprint } from '../../shared/ticket'
@@ -33,6 +33,20 @@ async function expectNoHorizontalScroll(page: Page): Promise<void> {
     return root.scrollWidth - root.clientWidth
   })
   expect(overflow).toBeLessThanOrEqual(0)
+}
+
+async function expectPairingChrome(page: Page): Promise<void> {
+  await expect(page.locator('.shell > header')).toBeHidden()
+  await expect(page.getByRole('navigation', { name: 'Steps' })).toBeHidden()
+  await expect(page.locator('.shell > .footer')).toBeHidden()
+  await expect(page.locator('.cast-source')).toHaveCount(0)
+}
+
+async function expectInViewport(page: Page, locator: Locator): Promise<void> {
+  const box = await locator.boundingBox()
+  expect(box).not.toBeNull()
+  expect(box!.y).toBeGreaterThanOrEqual(0)
+  expect(box!.y + box!.height).toBeLessThanOrEqual(844)
 }
 
 test('rig ticket matches the UX pass and copy link keeps a fallback field', async ({ page }) => {
@@ -71,6 +85,8 @@ test('rig ticket matches the UX pass and copy link keeps a fallback field', asyn
   )
   await expect(page.locator('.qr svg')).toBeVisible()
   await expect(page.locator('.pair-state')).toContainText('Waiting for the handheld')
+  await expectPairingChrome(page)
+  await expectInViewport(page, page.getByRole('button', { name: 'Use this device alone' }))
 
   const targets = page.locator(
     '.pair-back, .pair-new-code, .pair-copy, .pair-link-more summary, .pair-stop'
@@ -135,6 +151,7 @@ test('typed handheld confirmation matches the UX pass and rejecting returns to c
   await expect(page.getByRole('heading', { name: 'Pair with the rig' })).toBeVisible()
   await expect(page.locator('.pair-chip')).toHaveText('HANDHELD')
   await expect(page.getByText('Cast · Pairing')).toBeVisible()
+  await expectPairingChrome(page)
   await shoot(page, '145-handheld-entry-after-390x844')
 
   await page.getByLabel('Pairing code from the rig').fill(generateCode())
@@ -163,6 +180,9 @@ test('typed handheld confirmation matches the UX pass and rejecting returns to c
     page.getByText('Rejecting closes the connection and returns to the code screen.')
   ).toBeVisible()
   await expect(page.locator('.pair-state')).toContainText('Waiting for you to compare the fingerprints')
+  await expectPairingChrome(page)
+  await expectInViewport(page, page.getByRole('button', { name: 'They match — connect' }))
+  await expectInViewport(page, page.getByRole('button', { name: 'That is not the rig' }))
 
   for (const name of ['They match — connect', 'That is not the rig', 'Back']) {
     const box = await page.getByRole('button', { name, exact: true }).boundingBox()
@@ -176,4 +196,23 @@ test('typed handheld confirmation matches the UX pass and rejecting returns to c
   await expect(
     page.getByRole('heading', { name: 'Do these eight characters match?' })
   ).toHaveCount(0)
+})
+
+test('leaving pairing restores the shell and the local cast source bar', async ({ page }) => {
+  await page.routeWebSocket(/\/room\//, (ws) => {
+    ws.onMessage(() => undefined)
+  })
+
+  await page.goto('/app/')
+  await page.getByRole('navigation', { name: 'Steps' }).getByRole('button', { name: 'Cast', exact: true }).click()
+  await page.getByRole('button', { name: 'Source', exact: true }).click()
+  await page.getByRole('button', { name: 'This device is in my hand' }).click()
+  await expect(page.getByLabel('Pairing code from the rig')).toBeVisible()
+  await expectPairingChrome(page)
+
+  await page.getByRole('button', { name: 'Back', exact: true }).click()
+  await expect(page.locator('.shell > header')).toBeVisible()
+  await expect(page.getByRole('navigation', { name: 'Steps' })).toBeVisible()
+  await expect(page.locator('.shell > .footer')).toBeVisible()
+  await expect(page.locator('.cast-source > span').first()).toHaveText('This device’s camera')
 })

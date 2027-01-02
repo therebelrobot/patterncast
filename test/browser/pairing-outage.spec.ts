@@ -65,10 +65,8 @@ test('an outage says so, and offers the local camera instead of the code', async
 
   // The exit is real: the failed pairing is cleared so Cast opens this device's own camera.
   await page.getByRole('button', { name: 'Use this device alone' }).click()
-  await expect(steps(page).getByRole('button', { name: 'Cast', exact: true })).toHaveAttribute(
-    'aria-pressed',
-    'true'
-  )
+  await expect(page.locator('.cast-source > span').first()).toHaveText('This device’s camera')
+  await expect(page.locator('.pair-state')).toHaveCount(0)
   await expect(page.locator('video.camera')).toBeVisible()
 })
 

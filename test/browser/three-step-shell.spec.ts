@@ -89,7 +89,7 @@ test('the source sheet opens over the local cast and dismisses cleanly', async (
   await expect(dialog).toHaveCount(0)
 })
 
-test('choosing a two-device role opens its pairing state and keeps it across the sheet', async ({
+test('choosing a two-device role opens its full-screen pairing state and Back returns to local cast', async ({
   page
 }) => {
   await page.routeWebSocket(/\/room\//, (ws) => {
@@ -108,18 +108,17 @@ test('choosing a two-device role opens its pairing state and keeps it across the
   await page.getByRole('button', { name: 'This device has the camera' }).click()
   await expect(page.locator('.pair-state')).toContainText('Waiting for the handheld')
 
-  // Opening and closing the sheet does not end the rig session.
-  await page.getByRole('button', { name: 'Source', exact: true }).click()
-  const dialog = page.getByRole('dialog', { name: 'Cast from' })
-  await expect(dialog).toContainText('This device has the camera')
-  await expect(dialog.getByRole('button', { name: 'Use this device alone' })).toBeVisible()
-  await dialog.getByRole('button', { name: 'Done', exact: true }).click()
-  await expect(page.locator('.pair-state')).toContainText('Waiting for the handheld')
+  // Pairing owns the viewport: no shell chrome and no duplicate Source bar above the pair top bar.
+  await expect(steps(page)).toBeHidden()
+  await expect(page.locator('.shell > header')).toBeHidden()
+  await expect(page.locator('.shell > .footer')).toBeHidden()
+  await expect(page.locator('.cast-source')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Source', exact: true })).toHaveCount(0)
 
-  // Use this device alone stops the pairing and returns to the local cast.
-  await page.getByRole('button', { name: 'Source', exact: true }).click()
-  await dialog.getByRole('button', { name: 'Use this device alone' }).click()
+  // The single back control on the rig ticket stops the pairing and returns to the local cast.
+  await page.getByRole('button', { name: 'Back', exact: true }).click()
   await expect(page.locator('.cast-source > span').first()).toHaveText('This device’s camera')
+  await expect(page.locator('.shell > header')).toBeVisible()
 })
 
 test('a pairing link joins straight away inside Cast and has a back path', async ({ page }) => {
@@ -129,13 +128,15 @@ test('a pairing link joins straight away inside Cast and has a back path', async
   const ticket = { code: generateCode(), fingerprint: Array(32).fill('AA').join(':') }
   await page.goto(buildPairLink('http://127.0.0.1:4313/app/', ticket))
 
-  await expect(steps(page).getByRole('button', { name: 'Cast', exact: true })).toHaveAttribute(
-    'aria-pressed',
-    'true'
-  )
+  await expect(page.getByText('Cast · Pairing')).toBeVisible()
+  await expect(page.locator('.pair-chip')).toHaveText('HANDHELD')
+  await expect(steps(page)).toBeHidden()
+  await expect(page.locator('.shell > header')).toBeHidden()
+  await expect(page.locator('.cast-source')).toHaveCount(0)
   await expect(page.locator('.pair-state')).toContainText('Connecting to the rig')
   expect(new URL(page.url()).hash).toBe('')
 
   await page.getByRole('button', { name: 'Back', exact: true }).click()
   await expect(page.getByLabel('Pairing code from the rig')).toBeVisible()
+  await expect(steps(page)).toBeHidden()
 })

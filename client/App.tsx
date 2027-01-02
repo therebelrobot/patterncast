@@ -47,11 +47,14 @@ export function App() {
   const [immersive, setImmersive] = useState(false)
   // A live cast fills the viewport by default; the back/exit control steps back to the shell.
   const [castFocused, setCastFocused] = useState(false)
+  // Pairing and the connection-lost recovery also fill the viewport, without the app shell.
+  const [pairingFocused, setPairingFocused] = useState(false)
 
   useEffect(() => {
     if (step !== 'cast') {
       setImmersive(false)
       setCastFocused(false)
+      setPairingFocused(false)
     }
   }, [step])
 
@@ -62,6 +65,10 @@ export function App() {
 
   const handleCastLive = useCallback((live: boolean) => {
     setCastFocused(live)
+  }, [])
+
+  const handlePairingFocus = useCallback((focused: boolean) => {
+    setPairingFocused(focused)
   }, [])
 
   const exitCast = useCallback(() => {
@@ -129,7 +136,7 @@ export function App() {
 
   return (
     <main
-      className={`shell${immersive ? ' immersive' : ''}${castFocused && !immersive ? ' cast-focused' : ''}`}
+      className={`shell${immersive ? ' immersive' : ''}${(castFocused || pairingFocused) && !immersive ? ' cast-focused' : ''}`}
     >
       <header className="no-print">
         <h1>patterncast</h1>
@@ -188,6 +195,7 @@ export function App() {
           focused={castFocused}
           onExit={exitCast}
           onCastLiveChange={handleCastLive}
+          onPairingChange={handlePairingFocus}
         />
       )}
 

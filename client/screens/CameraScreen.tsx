@@ -20,7 +20,7 @@ import { transportLabel } from '../rtc'
 import type { Pattern } from '../pattern'
 import type { UnitSystem } from '../units'
 import { PRINTED_CALIBRATION, type Calibration } from '../calibration'
-import { PairScreen } from './PairScreen'
+import { PairScreen, PairTopBar } from './PairScreen'
 
 /**
  * The Cast step.
@@ -45,7 +45,8 @@ export function CameraScreen({
   onImmersive,
   focused,
   onExit,
-  onCastLiveChange
+  onCastLiveChange,
+  onPairingChange
 }: {
   readonly pattern: Pattern | null
   /** Read by the accuracy line; chosen on the Calibrate step, not here. */
@@ -66,6 +67,8 @@ export function CameraScreen({
   readonly onExit: () => void
   /** Report whether a live stream is on screen, so the shell can step out of the picture. */
   readonly onCastLiveChange: (live: boolean) => void
+  /** Report whether a pairing or connection-lost state owns the whole viewport. */
+  readonly onPairingChange: (pairing: boolean) => void
 }) {
   const session = useSession()
   const controls = useImmersive(immersive, onImmersive)
@@ -101,10 +104,17 @@ export function CameraScreen({
 
   const sourceIsLocal = !showPair && !handheldLive && !rigLive
   const live = localLive || rigLive || handheldLive
+  const pairingMode = showPair || handheldLost
 
   useEffect(() => {
     onCastLiveChange(live && pattern !== null)
   }, [live, pattern, onCastLiveChange])
+
+  useEffect(() => {
+    onPairingChange(pairingMode)
+  }, [pairingMode, onPairingChange])
+
+  useEffect(() => () => onPairingChange(false), [onPairingChange])
 
   const closeSheet = (): void => setSheetOpen(false)
 
@@ -145,25 +155,32 @@ export function CameraScreen({
         : 'This device’s camera'
 
   return (
-    <section className={castClass(immersive, focused, controls.idle)}>
-      <SourceBar
-        label={label}
-        live={live}
-        exitLabel={immersive || focused ? 'Exit full-screen cast' : 'Back to calibrate'}
-        onExit={onExit}
-        onSource={() => setSheetOpen(true)}
-        sheetOpen={sheetOpen}
-        extra={
-          handheldLive || rigLive ? (
-            <button type="button" className="link" onClick={useLocal}>
-              Use this device alone
-            </button>
-          ) : undefined
-        }
-      />
+    <section className={castClass(immersive, focused && !pairingMode, controls.idle, pairingMode, handheldLost)}>
+      {!pairingMode && (
+        <SourceBar
+          label={label}
+          live={live}
+          exitLabel={immersive || focused ? 'Exit full-screen cast' : 'Back to calibrate'}
+          onExit={onExit}
+          onSource={() => setSheetOpen(true)}
+          sheetOpen={sheetOpen}
+          extra={
+            handheldLive || rigLive ? (
+              <button type="button" className="link" onClick={useLocal}>
+                Use this device alone
+              </button>
+            ) : undefined
+          }
+        />
+      )}
 
       {handheldLost ? (
-        <ConnectionLost session={session} onPairAgain={pairAgain} onUseAlone={useLocal} />
+        <ConnectionLost
+          session={session}
+          onPairAgain={pairAgain}
+          onUseAlone={useLocal}
+          onBack={useLocal}
+        />
       ) : handheldLive ? (
         <RemoteStage
           session={session}
@@ -459,42 +476,55 @@ function PairEndedNotice({
 function ConnectionLost({
   session,
   onPairAgain,
-  onUseAlone
+  onUseAlone,
+  onBack
 }: {
   readonly session: SessionState
   readonly onPairAgain: () => void
   readonly onUseAlone: () => void
+  readonly onBack: () => void
 }) {
   const retryable = pairingRetryable(session)
   return (
     <div className="cast-lost no-print" role="group" aria-labelledby="cast-lost-title">
-      <div className="cast-lost-card">
-        <p className="cast-lost-eyebrow">Connection ended</p>
-        <h2 id="cast-lost-title">The rig’s camera dropped.</h2>
-        <p className={`pair-state ${statusClass(session)} cast-lost-reason`} role="status">
-          {session.error ?? 'The connection to the rig ended.'}
-        </p>
-        <p className="cast-lost-copy">
-          Your pattern and calibration are still here. Re-pair to pick the rig back up, or use this
-          device’s camera.
-        </p>
-        <div className="pair-actions cast-lost-actions">
-          {retryable ? (
-            <>
-              <button type="button" className="primary" onClick={onPairAgain}>
-                Pair again
-              </button>
-              <button type="button" className="secondary" onClick={onUseAlone}>
+      <PairTopBar title="Cast · Two devices" chip="HANDHELD" onBack={onBack} />
+      <div className="cast-lost-center">
+        <div className="cast-lost-card">
+          <svg className="cast-lost-icon" viewBox="0 0 64 32" aria-hidden="true">
+            <rect x="4" y="3" width="22" height="26" rx="4" fill="none" stroke="currentColor" strokeWidth="1.75" />
+            <path d="M28.5 13.5l7 5m0-5l-7 5" fill="none" stroke="#d92d20" strokeWidth="1.75" strokeLinecap="round" />
+            <rect x="38" y="7" width="22" height="18" rx="4" fill="none" stroke="currentColor" strokeWidth="1.75" />
+            <circle cx="49" cy="16" r="3.25" fill="none" stroke="currentColor" strokeWidth="1.75" />
+          </svg>
+          <p className="cast-lost-eyebrow">Connection ended</p>
+          <h2 id="cast-lost-title">The rig’s camera dropped.</h2>
+          <p className="cast-lost-copy">
+            Your pattern and calibration are still here. Re-pair to pick the rig back up, or use this
+            device’s camera.
+          </p>
+          {session.error && (
+            <p className="pair-state cast-lost-reason" role="status">
+              {session.error}
+            </p>
+          )}
+          <div className="pair-actions cast-lost-actions">
+            {retryable ? (
+              <>
+                <button type="button" className="primary" onClick={onPairAgain}>
+                  Pair again
+                </button>
+                <button type="button" className="secondary" onClick={onUseAlone}>
+                  Use this device alone
+                </button>
+              </>
+            ) : (
+              <button type="button" className="primary" onClick={onUseAlone}>
                 Use this device alone
               </button>
-            </>
-          ) : (
-            <button type="button" className="primary" onClick={onUseAlone}>
-              Use this device alone
-            </button>
-          )}
+            )}
+          </div>
+          <p className="cast-lost-note">Nothing is lost. Pairing is the only thing that ended.</p>
         </div>
-        <p className="cast-lost-note">Nothing is lost. Pairing is the only thing that ended.</p>
       </div>
     </div>
   )
@@ -692,6 +722,12 @@ function SourceBar({
   )
 }
 
-function castClass(immersive: boolean, focused: boolean, idle: boolean): string {
-  return `cast${immersive ? ' immersive' : ''}${focused && !immersive ? ' full' : ''}${immersive && idle ? ' idle' : ''}`
+function castClass(
+  immersive: boolean,
+  focused: boolean,
+  idle: boolean,
+  pairing: boolean,
+  lost: boolean
+): string {
+  return `cast${immersive ? ' immersive' : ''}${focused ? ' full' : ''}${immersive && idle ? ' idle' : ''}${pairing ? ' pairing' : ''}${lost ? ' is-lost' : ''}`
 }

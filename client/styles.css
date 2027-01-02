@@ -3643,3 +3643,203 @@ header p {
   font-weight: 700;
   font-size: 0.82rem;
 }
+
+/* --- pairing and connection-lost full-viewport screens (#174) ---------- */
+
+.cast.pairing {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  margin: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: max(0.9rem, env(safe-area-inset-top)) max(1.15rem, env(safe-area-inset-right))
+    max(1.25rem, env(safe-area-inset-bottom)) max(1.15rem, env(safe-area-inset-left));
+  background: var(--paper);
+  color: var(--ink);
+}
+
+.cast.pairing .pair {
+  display: flex;
+  flex-direction: column;
+  width: min(100%, 30rem);
+  margin: 0 auto;
+}
+
+.cast.pairing .pair-topbar {
+  margin-bottom: 0.75rem;
+}
+
+.cast.pairing .pair-title {
+  margin-top: 0.2rem;
+}
+
+.cast.pairing .pair-lede {
+  margin-top: 0.5rem;
+}
+
+.cast.pairing .pair-ticket {
+  margin-top: 0.75rem;
+  gap: 0.4rem;
+}
+
+.cast.pairing .pair-qr-card {
+  width: min(100%, 17.5rem);
+  padding: 0.75rem;
+}
+
+.cast.pairing .qr {
+  width: min(48vw, 12rem);
+}
+
+.cast.pairing .pair-code {
+  margin-top: 0.15rem;
+}
+
+.cast.pairing .pair-copy {
+  margin-top: 0;
+}
+
+.cast.pairing .pair-link-more {
+  margin-top: 0;
+}
+
+.cast.pairing .pair-state {
+  margin-top: 0.75rem;
+  padding: 0.6rem 0.85rem;
+}
+
+.cast.pairing .pair-actions {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.55rem;
+  margin-top: 0.75rem;
+}
+
+.cast.pairing .pair-actions .primary,
+.cast.pairing .pair-actions .secondary {
+  width: 100%;
+}
+
+.cast.pairing .pair-actions .link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 44px;
+}
+
+.cast.pairing .pair-stop {
+  display: block;
+  margin: 0.5rem auto 0;
+  padding: 0 0.75rem;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.cast.pairing .pair-note {
+  margin-top: 0.85rem;
+}
+
+.cast.pairing .pair-card {
+  margin-top: 0.65rem;
+  padding: 0.85rem 0.9rem;
+  gap: 0.45rem;
+}
+
+.cast.pairing .pair-lock {
+  margin-top: 0.65rem;
+  padding: 0.65rem 0.85rem;
+}
+
+.cast.pairing .pair-confirm-actions {
+  margin-top: 0.85rem;
+}
+
+.cast.pairing .pair-reject-note {
+  margin-top: 0.55rem;
+}
+
+.cast.pairing .pair-confirm-fallback {
+  margin-top: 0.55rem;
+}
+
+/* The lost screen is the dark full-viewport composition from approved screen 11. */
+.cast.pairing.is-lost {
+  background: #111111;
+  color: #ffffff;
+}
+
+.cast.pairing.is-lost .pair-topbar {
+  margin-bottom: 0;
+}
+
+.cast.pairing.is-lost .pair-back {
+  border-color: rgba(255, 255, 255, 0.22);
+  background: rgba(255, 255, 255, 0.08);
+  color: #ffffff;
+}
+
+.cast.pairing.is-lost .pair-back:focus-visible {
+  outline-color: #ffffff;
+}
+
+.cast.pairing.is-lost .pair-chip {
+  border: 1px solid rgba(255, 255, 255, 0.38);
+  background: rgba(255, 255, 255, 0.08);
+  color: #ffffff;
+}
+
+.cast.pairing.is-lost .cast-lost {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 100%;
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+  color: inherit;
+}
+
+.cast-lost-center {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem 0;
+}
+
+.cast-lost-card {
+  width: min(100%, 22rem);
+  padding: 1.5rem 1.25rem;
+  border-radius: 1rem;
+  background: var(--paper);
+  color: var(--ink);
+  text-align: center;
+}
+
+.cast-lost-icon {
+  display: block;
+  width: 4rem;
+  height: 2rem;
+  margin: 0 auto 0.6rem;
+  color: var(--ink);
+}
+
+.cast.pairing.is-lost .cast-lost-actions {
+  gap: 0.6rem;
+  margin-top: 1.1rem;
+}
+
+.cast.pairing.is-lost .cast-lost-actions button {
+  width: 100%;
+}
+
+.cast.pairing.is-lost .cast-lost-card .cast-lost-reason {
+  margin: 0.6rem 0 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
